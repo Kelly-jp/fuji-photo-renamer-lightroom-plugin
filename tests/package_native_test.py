@@ -11,6 +11,7 @@ import unittest
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
+EXIFTOOL_VERSION = json.loads((ROOT / "scripts/exiftool-lock.json").read_text(encoding="utf-8"))["exiftoolVersion"]
 spec = importlib.util.spec_from_file_location("archive", ROOT / "scripts/archive.py")
 archive = importlib.util.module_from_spec(spec); spec.loader.exec_module(archive)
 
@@ -71,7 +72,7 @@ class PackageTest(unittest.TestCase):
         self.check_zip(WIN_ZIP, "windows")
 
     def test_relocated_bundle_uses_fixed_version_without_path_or_external_perl_settings(self):
-        self.assertEqual(self.tool_run("-ver"), "13.59")
+        self.assertEqual(self.tool_run("-ver"), EXIFTOOL_VERSION)
         result = subprocess.run([str(self.perl), "-e", "print $^V"], check=True, capture_output=True, text=True,
                                 env={"PATH": "/nonexistent", "LC_ALL": "C"}, timeout=30)
         self.assertEqual(result.stdout, "v5.44.0")
@@ -125,7 +126,7 @@ class PackageTest(unittest.TestCase):
         modes = [(path, path.stat().st_mode & 0o777) for path in paths]
         try:
             for path, mode in modes: path.chmod(mode & ~0o222)
-            self.assertEqual(self.tool_run("-ver"), "13.59")
+            self.assertEqual(self.tool_run("-ver"), EXIFTOOL_VERSION)
         finally:
             for path, mode in modes: path.chmod(mode)
 
