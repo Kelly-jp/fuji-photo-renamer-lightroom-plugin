@@ -6,7 +6,7 @@
 
 | 依存 | 固定版と取得元 | 同梱方式 |
 | --- | --- | --- |
-| ExifTool | 13.59、[公式ダウンロード案内](https://exiftool.org/)が指定するSourceForge、[公式チェックサム](https://exiftool.org/checksums-13.59.txt) | Windows公式64-bit ZIP、macOSはPerl配布のスクリプトとlib |
+| ExifTool | 13.70、[公式ダウンロード案内](https://exiftool.org/)が指定するSourceForge、[公式チェックサム](https://exiftool.org/checksums-13.70.txt) | Windows公式64-bit ZIP、macOSはPerl配布のスクリプトとlib |
 | macOS Perl | 5.44.0、[CPANソース](https://www.cpan.org/src/5.0/perl-5.44.0.tar.gz)、[公式SHA-256](https://www.cpan.org/src/5.0/perl-5.44.0.tar.gz.sha256.txt) | CPU別にビルドした実行ファイル・標準ライブラリ・ライセンス |
 | Windows実行依存 | 公式ExifTool ZIPに含まれるStrawberry Perl 5.32.1等 | `exiftool_files/`一式を原版のまま保持。個別DLLを推測で間引かない |
 

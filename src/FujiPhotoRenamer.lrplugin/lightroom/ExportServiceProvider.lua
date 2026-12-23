@@ -94,7 +94,23 @@ local function saveRendition(rendition, destination, progressScope, settings, se
     local original, filterError = context.exclusions.apply(LrPathUtils.removeExtension(LrPathUtils.leafName(originalPath)), settings.fprExcludedStrings)
     if not original then return false, filterError.message end
     if parsed.tokens.Original and not original:find('%S') then return false, '除外文字列の削除後、{Original}に使う元ファイル名が空になりました。' end
-    local candidate, tokenError = context.tokens.resolve(parsed, metadata.metadata, {
+    local namingMetadata = metadata.metadata
+    if parsed.tokens.FilmSim then
+        -- 仮想コピーは元画像と XMP を共有するため、今回の JPEG の現像設定だけを優先する。
+        local output, outputError = context.reader.readMetadata(renderedPath, { executablePath = settings.executablePath })
+        if not output then return false, outputError.code .. '：' .. outputError.message end
+        if progressScope:isCanceled() then return false, '書き出しがキャンセルされました。' end
+        local origin = output.fieldSources.filmSim
+        if origin and origin.tag:match('^XMP%-crs:') then
+            namingMetadata = {}
+            for key, value in pairs(metadata.metadata) do namingMetadata[key] = value end
+            namingMetadata.filmSim = output.metadata.filmSim
+        end
+        for _, warning in ipairs(output.warnings or {}) do
+            metadata.warnings[#metadata.warnings + 1] = '書き出し JPEG：' .. warning
+        end
+    end
+    local candidate, tokenError = context.tokens.resolve(parsed, namingMetadata, {
         original = original, extension = extension,
         omitDuplicateManufacturer = settings.fprOmitDuplicateManufacturer,
     })

@@ -112,6 +112,14 @@ local function newHarness(options)
             if options.missingTool then return nil, { code = 'ExecutableMissing', message = 'Missing tool' } end
             return '/test/exiftool'
         end,
+            readMetadata = function(path, settings)
+                assert(path == rendered and settings.executablePath == '/test/exiftool')
+                state.renderReads = (state.renderReads or 0) + 1
+                if options.renderReadError then return nil, { code = 'ProcessFailed', message = 'Render read failed' } end
+                if options.cancelRenderRead then state.cancelRequested = true end
+                return { metadata = { filmSim = options.renderFilm, camera = 'Wrong' },
+                    fieldSources = { filmSim = options.renderTag and { tag = options.renderTag } } }
+            end,
             prepareC2pa = function(cap, settings)
                 state.c2paCalls = (state.c2paCalls or 0) + 1
                 assert(settings.executablePath == '/test/exiftool')

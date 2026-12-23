@@ -117,7 +117,7 @@ F-08をJPEG限定で実装しました。既定OFF、ONは新規の処理済み�
 
 ## Phase 12 の限定範囲
 
-ExifTool 13.59と取得元・SHA-256を固定し、Windows x64公式ペイロードと、macOS用のPerl 5.44.0 / ExifToolをOS別ZIPへ同梱します。ユーザー指示によりmacOSはApple Silicon専用とし、Intel Macは対象外です。ライセンス・通知・ソース入手先・準備済み全ファイルのハッシュを保持し、バイナリをGitへ追加しません。既存生成物は上書き拒否です。Windows実機・クリーン環境・署名/公証等はリリース判定に残します。[Phase 12](phase12-packaging.md)
+ExifTool 13.70と取得元・SHA-256を固定し、Windows x64公式ペイロードと、macOS用のPerl 5.44.0 / ExifToolをOS別ZIPへ同梱します。ユーザー指示によりmacOSはApple Silicon専用とし、Intel Macは対象外です。ライセンス・通知・ソース入手先・準備済み全ファイルのハッシュを保持し、バイナリをGitへ追加しません。既存生成物は上書き拒否です。Windows実機・クリーン環境・署名/公証等はリリース判定に残します。[Phase 12](phase12-packaging.md)
 
 ## 追加要件：元名の事前整形と書き出し操作
 

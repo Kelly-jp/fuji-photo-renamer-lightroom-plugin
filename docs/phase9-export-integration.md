@@ -12,7 +12,7 @@
 2. Lightroom の一時 JPEG を `waitForRender()` で取得し、キャンセル・生成結果・形式を検証する。
 3. 各 rendition の `photo:getRawMetadata('path')` から元パスを取得し、読み取り可能な実ファイルを確認する。
 4. MetadataSourceResolver で XMP / RAW / JPG を探索する。各入力を ExifTool で読み、MetadataResolver が項目ごとに XMP → RAW → JPG の順で採用する。
-5. TemplateParser / TokenResolver が元名・同一メーカー省略を展開し、FilenameSanitizer が候補を整形する。
+5. テンプレートに `{FilmSim}` があれば今回の JPEG を別途読み、既知の XMP-crs 現像プロファイルだけを命名時に優先する。TemplateParser / TokenResolver が元名・同一メーカー省略を展開し、FilenameSanitizer が候補を整形する。
 6. FileSystem が保存先を解決し、明示されたサブフォルダーだけを必要時に作る。元画像・関連入力とレンダリング済みファイルの別名解決後のパスを比較する。
 7. CollisionResolver が候補を生成し、各候補を実保存先で確認する。既存ファイル・ディレクトリは `_001` / `_002` へ進む。SDK の `copy` で新しいファイルだけを保存する。
 8. 成功・失敗・警告を報告する。失敗は `uploadFailed`、キャンセル後は新規保存しない。一時レンダリングの清掃は Lightroom に任せ、元 RAW / JPG / XMP や不明な部分ファイルを削除しない。
@@ -91,3 +91,9 @@ move の仕様は固定 SDK の Adobe 作成 LrFileUtils.html を照合済みで
 ### 修正後の手動確認報告（2026-10-10）
 
 ユーザーから、二重出力対策の修正後は問題なさそうとの報告を受けました。macOS の Lightroom Classic における今回の基本経路の確認として記録します。元画像ハッシュ、移動競合、異なるボリューム、Windows の個別結果は報告されていないため未確認のままです。トークン整形についても直前にファイル名は問題なさそうとの報告があります。
+
+## 仮想コピーの FilmSim（2026-12-23）
+
+元画像のパスからは仮想コピーごとの現像設定を区別できない。レンダリング済み JPEG は引き続き元画像の探索対象から除外し、保存前にその JPEG の既知の `XMP-crs:LookName` → `CameraProfile` → `CameraProfilesProfileName` を FilmSim にだけ使う。撮影時の MakerNotes だけの場合や既知の現像設定がない場合は元の解決結果を維持する。追加読取の失敗・キャンセル時は保存しない。レンダリング前のプレビューは従来の元画像側の値を使う。
+
+Lightroom Classic 16.1 の提供 JPEG（Camera ETERNA/Cinema）と元 RAF・XMP（Camera FORTE CHROME）の複製を使い、同梱版 ExifTool 13.59 と SDK ダブルで保存処理を再現。修正前の FORTE-CHROME が修正後に ETERNA となり、保存した JPEG のバイト列は一致した。実機再検証では、専用カタログで複製素材の元画像と ETERNA に変更した仮想コピーを現像情報付きで同時に書き出し、各 JPEG のプロファイルとファイル名を照合する。

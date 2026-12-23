@@ -115,6 +115,34 @@ test('uses only collision suffixes across repeated independent exports', functio
     equal(h.copies[2][2], '/output/DSCF1234_001.jpg')
     equal(h.copies[3][2], '/output/DSCF1234_002.jpg')
 end)
+for _, case in ipairs {
+    { 'XMP-crs:CameraProfile', 'ETERNA', 'ETERNA' },
+    { 'XMP-crs:LookName', 'CLASSIC_NEGATIVE', 'CLASSIC-Neg' },
+    { 'FujiFilm:FilmMode', 'VELVIA', 'FORTE-CHROME' },
+    { nil, nil, 'FORTE-CHROME' },
+} do
+    test('uses only rendered development profiles for FilmSim: ' .. tostring(case[1]), function()
+        local source = { camera = 'X-T6', filmSim = 'FORTE_CHROME' }
+        local h = newHarness { metadata = source, renderTag = case[1], renderFilm = case[2] }
+        h.settings.fprTemplate = '{Camera}_{FilmSim}_{Original}'
+        h.run(); equal(h.renderReads, 1); equal(#h.errors, 0)
+        equal(h.copies[1][2], '/output/X-T6_' .. case[3] .. '_DSCF1234.jpg')
+        equal(source.filmSim, 'FORTE_CHROME')
+    end)
+end
+test('skips rendered metadata without FilmSim', function()
+    local h = newHarness { renderReadError = true }
+    h.settings.fprTemplate = '{Original}'
+    h.run(); equal(h.renderReads, nil); equal(#h.copies, 1)
+end)
+for _, option in ipairs { 'renderReadError', 'cancelRenderRead' } do
+    test('stops before saving on ' .. option, function()
+        local h = newHarness { [option] = true }
+        h.settings.fprTemplate = '{FilmSim}_{Original}'
+        h.run(); equal(h.renderReads, 1); equal(#h.copies, 0)
+        if option == 'renderReadError' then equal(#h.errors, 1) end
+    end)
+end
 test('uses formatted lens and film display names in actual saves', function()
     local h = newHarness { metadata = { lens = 'XF200mm  F2 R LM  OIS WR', filmSim = 'PRO_NEG_HI' } }
     h.settings.fprTemplate = '{Lens}_{FilmSim}_{Original}'
