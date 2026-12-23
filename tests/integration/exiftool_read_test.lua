@@ -138,6 +138,27 @@ for code, name in pairs { [0x300] = 'MONOCHROME', [0x301] = 'MONOCHROME_R', [0x5
     end)
 end
 
+for _, extension in ipairs { 'RAF', 'JPG' } do
+    test('reads FORTE CHROME from capture FilmMode in ' .. extension, function()
+        local path = '/fixtures/sample.' .. extension
+        local data = { { SourceFile = path, ['FujiFilm:FilmMode'] = 3072 } }
+        local result = assert(ExifTool.decodeMetadata(json.encode(data), path))
+        equal(result.metadata.filmSim, 'FORTE_CHROME')
+        equal(result.fieldSources.filmSim.tag, 'FujiFilm:FilmMode')
+    end)
+end
+
+for _, extension in ipairs { 'xmp', 'jpg' } do
+    test('prefers the FORTE CHROME Look over the base profile in ' .. extension, function()
+        local path = '/fixtures/sample.' .. extension
+        local data = { { SourceFile = path, ['XMP-crs:LookName'] = 'Camera FORTE CHROME',
+            ['XMP-crs:CameraProfile'] = 'Camera PROVIA/Standard', ['XMP-crd:CameraProfile'] = 'Camera Velvia/Vivid' } }
+        local result = assert(ExifTool.decodeMetadata(json.encode(data), path))
+        equal(result.metadata.filmSim, 'FORTE_CHROME')
+        equal(result.fieldSources.filmSim.tag, 'XMP-crs:LookName')
+    end)
+end
+
 test('leaves unknown film codes missing with a diagnostic', function()
     local data = fixture(); data[1]['FujiFilm:FilmMode'] = 65535
     local result = assert(ExifTool.decodeMetadata(json.encode(data), inputPath))
@@ -147,6 +168,7 @@ end)
 for _, case in ipairs {
     { 'Camera PROVIA/Standard', 'PROVIA' }, { 'Camera Velvia/Vivid', 'VELVIA' },
     { 'Camera ASTIA/Soft', 'ASTIA' }, { 'Camera CLASSIC Neg', 'CLASSIC_NEGATIVE' },
+    { 'Camera FORTE CHROME', 'FORTE_CHROME' }, { 'FORTE-CHROME', 'FORTE_CHROME' },
     { 'Camera REALA ACE v2', 'REALA_ACE' }, { 'Camera ACROS+R Filter', 'ACROS_R' },
     { 'Camera ACROS+Ye Filter', 'ACROS_Y' }, { 'Camera MONOCHROME+G Filter', 'MONOCHROME_G' },
     { '  camera   PROVIA/Standard  ', 'PROVIA' },
@@ -161,7 +183,8 @@ for _, case in ipairs {
     end)
 end
 
-for _, name in ipairs { 'Adobe Color', 'Adobe Standard', 'My PROVIA preset', 'Camera Custom Film' } do
+for _, name in ipairs { 'Adobe Color', 'Adobe Standard', 'My PROVIA preset', 'Camera Custom Film',
+    'Camera FORTE CHROME Custom' } do
     test('does not guess a film simulation from an unrelated profile: ' .. name, function()
         local path = '/fixtures/sample.xmp'
         local data = { { SourceFile = path, ['XMP-crs:CameraProfile'] = name } }

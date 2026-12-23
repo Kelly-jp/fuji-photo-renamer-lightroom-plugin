@@ -28,6 +28,8 @@ Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメ�
 
 対応トークンは`{Date}`、`{Time}`、`{DateTime}`、`{Original}`、`{CameraMaker}`、`{Camera}`、`{LensMaker}`、`{Lens}`、`{FilmSim}`です。表示形式や欠落時の扱いは[トークン仕様](docs/tokens.md)を参照してください。
 
+書き出し時の `{FilmSim}` は、今回の JPEG に記録された既知の現像プロファイルを優先します。仮想コピーなどでは、元画像と XMP を使うプレビューと最終名が異なることがあります。書き出し設定で現像情報を除外した場合など、プロファイルを識別できないときは元の XMP → RAW → JPG の順で判定します。
+
 ## 動作対象
 
 - Adobe Lightroom Classic（クラウド版Lightroomは対象外）

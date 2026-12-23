@@ -25,7 +25,7 @@ local filmModes = {
     [0x000] = 'PROVIA', [0x120] = 'ASTIA', [0x200] = 'VELVIA', [0x400] = 'VELVIA',
     [0x500] = 'PRO_NEG_STD', [0x501] = 'PRO_NEG_HI', [0x600] = 'CLASSIC_CHROME',
     [0x700] = 'ETERNA', [0x800] = 'CLASSIC_NEGATIVE', [0x900] = 'ETERNA_BLEACH_BYPASS',
-    [0xa00] = 'NOSTALGIC_NEG', [0xb00] = 'REALA_ACE',
+    [0xa00] = 'NOSTALGIC_NEG', [0xb00] = 'REALA_ACE', [0xc00] = 'FORTE_CHROME',
 }
 local monochromeModes = {
     [0x300] = 'MONOCHROME', [0x301] = 'MONOCHROME_R', [0x302] = 'MONOCHROME_Y',
@@ -38,6 +38,7 @@ local profileNames = {
     ['ASTIA'] = 'ASTIA', ['ASTIA/SOFT'] = 'ASTIA',
     ['PRO NEG. STD'] = 'PRO_NEG_STD', ['PRO NEG STD'] = 'PRO_NEG_STD',
     ['PRO NEG. HI'] = 'PRO_NEG_HI', ['PRO NEG HI'] = 'PRO_NEG_HI',
+    ['FORTE CHROME'] = 'FORTE_CHROME', ['FORTE-CHROME'] = 'FORTE_CHROME',
     ['CLASSIC CHROME'] = 'CLASSIC_CHROME',
     ['CLASSIC NEG'] = 'CLASSIC_NEGATIVE', ['CLASSIC NEG.'] = 'CLASSIC_NEGATIVE',
     ['CLASSIC NEGATIVE'] = 'CLASSIC_NEGATIVE',

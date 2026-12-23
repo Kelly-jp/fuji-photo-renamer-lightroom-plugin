@@ -171,3 +171,9 @@ Camera 接頭辞、空白、明示した末尾 v2 等の数値バージョンを
 プラグインにも DNG / JPEG の MakerNotes 優先処理があったため、既知の CRS LookName / CameraProfile / CameraProfilesProfileName がある場合はそちらを優先するよう変更しました。RAF は撮影時設定を優先したままです。ファイル間の XMP → RAW → JPG の順序は変更しません。未知プロファイルを既知 FilmSim と推定する処理は追加しません。
 
 元 MakerNotes が PROVIA、DNG 内の編集プロファイルが CLASSIC Neg / ACROS のケースを正規化 JSON で再現し、採用値・タグを検証しました。変更後プロファイルがない DNG の撮影時設定も維持します。これは合成データでの再現であり、今回の問題が起きた実 DNG / JPEG のタグは未確認です。その後ユーザーが DNG 書き出しの実ケースで変更後 FilmSim の取得成功を報告しました。実タグの直接検査は未実施です。
+
+### FORTE CHROME（2026-12-23）
+
+X-T6 の撮って出し JPG と RAF で `FujiFilm:FilmMode = 3072`（`0xc00`）を確認。Lightroom の XMP 2 件と仮想コピーを含む書き出し JPG 3 件は、`XMP-crs:CameraProfile` が `Camera PROVIA/Standard` のため、既存の優先順位で `XMP-crs:LookName = Camera FORTE CHROME` を採用する。正規化後の完全一致名は `FORTE CHROME` と `FORTE-CHROME`（別名）。内部 ID は `FORTE_CHROME`。
+
+macOS の同梱版 ExifTool 13.59 と Lua 5.1.5 の SDK ダブルで実ファイル 8 件と RAF + XMP 2 組を検証。撮影時 Velvia の RAF 単体は `Velvia`、変更後の XMP 併用時は `FORTE-CHROME` と展開した。Lightroom Classic からの再書き出しは未検証。

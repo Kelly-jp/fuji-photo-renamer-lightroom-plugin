@@ -2,6 +2,17 @@
 
 ## Unreleased
 
+## [0.11.0] - 2026-12-23
+
+### Added
+
+- FILM SIMULATION の FORTE CHROME に対応。撮って出し JPG・RAF、Lightroom の XMP・書き出し JPG から取得し、`{FilmSim}` を `FORTE-CHROME` と表示。
+
+### Fixed
+
+- 仮想コピーで変更したフィルムシミュレーションが書き出し JPEG に記録されていても、元画像の XMP の値で命名される問題を修正。
+- 書き出し JPEG に既知の現像プロファイルがない場合は、従来どおり元の XMP → RAW → JPG の順に判定します。書き出し前のプレビューと最終名は異なる場合があります。
+
 ## [0.10.5] - 2026-10-24
 
 ### Fixed
