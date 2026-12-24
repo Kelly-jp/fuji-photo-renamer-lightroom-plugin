@@ -46,7 +46,7 @@ Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメ�
 
 ## インストールと使い方
 
-1. 対象OS向けのZIPを解凍し、`FujiPhotoRenamer.lrplugin/`を任意の場所に置きます。ZIPは下記の手順でビルドできます。
+1. macOS・Windows共通のZIPを解凍し、`FujiPhotoRenamer.lrplugin/`を任意の場所に置きます。ZIPは下記の手順でビルドできます。
 2. Lightroom Classicの「ファイル → プラグインマネージャー → 追加」で、そのフォルダーを登録します。
 3. 写真の書き出し画面で「Fuji Photo Renamer」を選びます。
 4. テンプレートと「書き出し場所」を設定し、必要に応じてプレビュー・メーカー省略・透かし・後処理を設定して書き出します。
@@ -62,14 +62,14 @@ Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメ�
 Node.js 20以上とPython 3.9以上を用意し、リポジトリのルートで実行します。CIではNode.js 26.15.1とPython 3.15.3を使用します。
 
 ```sh
-node scripts/package.mjs --platform all
+node scripts/package.mjs
 ```
 
-`--platform macos` または `--platform windows` で一方を指定できます。ビルドはネットワーク接続やネイティブコンパイラーを使いません。既定の出力先は `dist/` です。別の場所には `--output <directory>` を指定します。同名のZIPやSHA-256ファイルは置き換えません。[配布物の構成と検査](docs/packaging.md)
+macOS Apple SiliconとWindows x64で共通のZIPと、そのSHA-256ファイルを生成します。ビルドはネットワーク接続やネイティブコンパイラーを使いません。既定の出力先は `dist/` です。別の場所には `--output <directory>` を指定します。同名のZIPやSHA-256ファイルは置き換えません。[配布物の構成と検査](docs/packaging.md)
 
 ## GitHub Release
 
-`Info.lua`と`CHANGELOG.md`の版をそろえてmainへマージし、`v0.10.5`のようなタグをpushすると、GitHub Actionsがテスト・OS別ZIP生成・Windows x64での解凍済みLuaの動作確認を行い、4つの配布ファイルを添付したRelease下書きを作成します。自動公開はしません。[準備・公開・失敗時の手順](docs/releases.md)
+`Info.lua`と`CHANGELOG.md`の版をそろえてmainへマージし、`v0.10.5`のようなタグをpushすると、GitHub Actionsが共通ZIPを生成し、同じZIPをmacOS Apple SiliconとWindows x64で検証して、ZIPとSHA-256ファイルを添付したRelease下書きを作成します。自動公開はしません。[準備・公開・失敗時の手順](docs/releases.md)
 
 ## テスト
 

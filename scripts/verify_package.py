@@ -22,11 +22,10 @@ def sha(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def verify_files(plugin, platform):
+def verify_files(plugin):
     manifest = json.loads((plugin / "PACKAGE_MANIFEST.json").read_text(encoding="utf-8"))
-    arch = {"windows": "x64", "macos": "arm64"}[platform]
-    if (manifest.get("schemaVersion"), manifest.get("platform"), manifest.get("arch")) != (2, platform, arch):
-        raise ValueError(f"Expected {platform} {arch} manifest v2")
+    if manifest.get("schemaVersion") != 3 or manifest.get("targets") != {"macos": "arm64", "windows": "x64"}:
+        raise ValueError("Expected macOS arm64 and Windows x64 targets in manifest v3")
     source_files = {p.relative_to(SOURCE).as_posix(): sha(p) for p in SOURCE.rglob("*.lua") if p.is_file()}
     source_files["LICENSE"] = sha(ROOT / "LICENSE")
     expected = {entry["path"]: entry["sha256"] for entry in manifest["files"]}
@@ -52,7 +51,7 @@ def verify_files(plugin, platform):
     return manifest
 
 
-def verify_zip(archive, platform, folder):
+def verify_zip(archive, folder):
     if Path(str(archive) + ".sha256").read_text(encoding="ascii") != f"{sha(archive)}  {archive.name}\n":
         raise ValueError("Invalid archive checksum or filename")
     with zipfile.ZipFile(archive) as data:
@@ -62,8 +61,8 @@ def verify_zip(archive, platform, folder):
                 raise ValueError(f"Invalid package member: {entry.filename}")
     extract(archive, folder)
     plugin = folder / PLUGIN
-    manifest = verify_files(plugin, platform)
-    if archive.name != f"fuji-photo-renamer-lightroom-plugin-{manifest['version']}-{platform}.zip":
+    manifest = verify_files(plugin)
+    if archive.name != f"fuji-photo-renamer-lightroom-plugin-{manifest['version']}.zip":
         raise ValueError("Archive name differs from manifest")
     return plugin
 
@@ -92,8 +91,8 @@ def exercise(plugin, lua, work):
     print(result.stdout.strip())
 
 
-def smoke(archive, platform, lua):
+def smoke(archive, lua):
     with tempfile.TemporaryDirectory(prefix="fuji-release-") as temp:
-        plugin = verify_zip(archive, platform, Path(temp) / "日本語 plugin's folder")
+        plugin = verify_zip(archive, Path(temp) / "日本語 plugin's folder")
         exercise(plugin, lua, Path(temp) / "作業 photos")
-        verify_files(plugin, platform)
+        verify_files(plugin)

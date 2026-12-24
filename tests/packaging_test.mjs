@@ -4,7 +4,7 @@ import * as fs from 'node:fs/promises';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { inventory, parseOptions, run } from '../scripts/packaging.mjs';
+import { hashFile, inventory, parseOptions, run } from '../scripts/packaging.mjs';
 import { runtimeFile, pluginVersion } from '../scripts/package.mjs';
 async function temporary(callback) {
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), 'fuji-packaging-test-'));
@@ -33,9 +33,27 @@ test('plugin version is taken from Info.lua and invalid declarations fail', () =
     assert.throws(() => pluginVersion('VERSION = {}'), /Cannot read/);
 });
 test('invalid target, architecture, build parallelism and incomplete options fail', () => {
-    for (const args of [['--platform', 'linux'], ['--arch', 'other'], ['--arch', 'x64'], ['--arch', 'universal'], ['--jobs', '0'], ['--jobs', '17'], ['--platform'], ['--unknown']]) assert.throws(() => parseOptions(args));
-    assert.equal(parseOptions(['--platform', 'all', '--output', 'trial']).output, path.resolve('trial'));
+    for (const args of [['--platform', 'windows'], ['--arch', 'other'], ['--arch', 'x64'], ['--arch', 'universal'], ['--jobs', '0'], ['--jobs', '17'], ['--platform'], ['--unknown']]) assert.throws(() => parseOptions(args));
+    assert.equal(parseOptions(['--output', 'trial']).output, path.resolve('trial'));
 });
+test('the CLI produces one reproducible shared ZIP and never replaces an existing pair', () => temporary(async directory => {
+    const packageCli = fileURLToPath(new URL('../scripts/package.mjs', import.meta.url));
+    const info = await fs.readFile(new URL('../src/FujiPhotoRenamer.lrplugin/Info.lua', import.meta.url), 'utf8');
+    const filename = `fuji-photo-renamer-lightroom-plugin-${pluginVersion(info).version}.zip`;
+    const checksum = `${filename}.sha256`;
+    const build = output => run(process.execPath, [packageCli, '--output', output]);
+    const first = path.join(directory, 'first'), second = path.join(directory, 'second');
+    await build(first);
+    assert.deepEqual((await fs.readdir(first)).sort(), [filename, checksum]);
+    const digest = await hashFile(path.join(first, filename));
+    const line = `${digest}  ${filename}\n`;
+    assert.equal(await fs.readFile(path.join(first, checksum), 'utf8'), line);
+    await build(second);
+    assert.equal(await hashFile(path.join(second, filename)), digest);
+    await assert.rejects(build(first), /Refusing to replace/);
+    assert.equal(await fs.readFile(path.join(first, checksum), 'utf8'), line);
+    assert.equal(await hashFile(path.join(first, filename)), digest);
+}));
 test('subprocess failure cannot be mistaken for success', async () => {
     await assert.rejects(run(process.execPath, ['-e', 'process.exit(7)']), /failed \(7\)/);
     await assert.rejects(run('/nonexistent/fuji-tool', []), /ENOENT/);

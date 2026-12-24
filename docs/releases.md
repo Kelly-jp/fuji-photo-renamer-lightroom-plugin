@@ -5,7 +5,7 @@
 `.github/workflows/release.yml`は`vMAJOR.MINOR.PATCH`タグのpushで起動します。タグのコミットが`main`に含まれ、`Info.lua`とタグの版が一致し、`CHANGELOG.md`にその版の説明がある場合だけ進みます。自動公開はせず、添付物をそろえたRelease下書きを作成します。
 
 1. `macos-15` のApple Siliconランナーで、公式ソースのSHA-256を検証してテスト用Lua 5.1.5をビルドする。
-2. Lua、Node.js、Pythonのテストを実行し、OS別ZIPを生成する。
+2. Lua、Node.js、Pythonのテストを実行し、共通ZIPを1つ生成する。
 3. ZIPの内容・ハッシュ、ソースとの一致、依存バイナリが含まれないことを検査する。解凍したプラグインをテスト用Luaで読み込み、命名、衝突回避、C2PA削除、入力のバイト列不変を確認する。
 4. `windows-2022` で同じZIPを受け取り、公式ソースからビルドしたWindows x64のLua 5.1でコア・SDK境界テストと解凍済みZIPの動作試験を実行する。
 5. 両ジョブ成功後、Ubuntu上で添付物のSHA-256とリリースノートを再確認し、GitHub CLIでRelease下書きを作る。
@@ -60,13 +60,11 @@ Actionは確認済みの完全コミットSHAで固定しています。更新�
 
 ## 下書きの確認と公開
 
-Actionsの`Release draft`が成功すると、Releasesに下書きができます。以下の4ファイルが添付されます。
+Actionsの`Release draft`が成功すると、Releasesに下書きができます。以下の2ファイルが添付されます。
 
 ```text
-fuji-photo-renamer-lightroom-plugin-<version>-macos.zip
-fuji-photo-renamer-lightroom-plugin-<version>-macos.zip.sha256
-fuji-photo-renamer-lightroom-plugin-<version>-windows.zip
-fuji-photo-renamer-lightroom-plugin-<version>-windows.zip.sha256
+fuji-photo-renamer-lightroom-plugin-<version>.zip
+fuji-photo-renamer-lightroom-plugin-<version>.zip.sha256
 ```
 
 対象コミット・版・Releaseノート・添付物を確認し、ZIPを解凍してLightroomで確認後、GitHub画面から公開します。初期の配布を検証扱いにする場合は、公開時にPre-releaseを選択します。ワークフローは公開状態・Latest扱い・リポジトリ設定を自動変更しません。
@@ -88,10 +86,10 @@ node --test tests/release_test.mjs tests/packaging_test.mjs
 python3 tests/windows_release_test.py
 ```
 
-Windows機では、検証済みWindows ZIPに対して次も実行できます。
+Windows機では、検証済みの共通ZIPに対して次も実行できます。
 
 ```sh
-./scripts/test-windows-package.ps1 -Archive dist/fuji-photo-renamer-lightroom-plugin-0.12.0-windows.zip
+./scripts/test-windows-package.ps1 -Archive dist/fuji-photo-renamer-lightroom-plugin-0.12.0.zip
 ```
 
 ## 出典

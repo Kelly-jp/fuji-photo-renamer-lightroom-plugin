@@ -1,7 +1,7 @@
 import * as fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { root, parseOptions, targets, copyFile, inventory, hashFile, run } from './packaging.mjs';
+import { root, parseOptions, copyFile, inventory, hashFile, run } from './packaging.mjs';
 
 const runtime = new Set([
     'Info.lua', 'ExportServiceProvider.lua', 'MetadataLoader.lua',
@@ -25,12 +25,10 @@ export function pluginVersion(info) {
     return { version: match.slice(1, 4).join('.'), build: Number(match[4]) };
 }
 
-export async function packageTarget(platform, options) {
-    if (!['macos', 'windows'].includes(platform)) throw new Error('Unknown package target');
+async function packagePlugin(options) {
     const source = path.join(root, 'src/FujiPhotoRenamer.lrplugin');
     const version = pluginVersion(await fs.readFile(path.join(source, 'Info.lua'), 'utf8'));
-    const target = platform;
-    const filename = `fuji-photo-renamer-lightroom-plugin-${version.version}-${target}.zip`;
+    const filename = `fuji-photo-renamer-lightroom-plugin-${version.version}.zip`;
     const dist = options.output;
     await fs.mkdir(dist, { recursive: true });
     for (const name of [filename, `${filename}.sha256`]) {
@@ -56,7 +54,7 @@ export async function packageTarget(platform, options) {
         await copyFile(path.join(root, 'LICENSE'), path.join(plugin, 'LICENSE'));
         await fs.writeFile(path.join(plugin, 'INSTALL.md'), `# インストール
 
-対象は${platform === 'windows' ? 'Windows x64' : 'macOS Apple Silicon'} の Lightroom Classic です。
+対象は Windows x64 と macOS Apple Silicon の Lightroom Classic です。
 
 1. ZIPを新しいフォルダーへ解凍し、FujiPhotoRenamer.lrpluginを配置します。
 2. Lightroom Classicの「ファイル → プラグインマネージャー」で旧版の登録を確認し、新しいフォルダーを選びます。
@@ -69,8 +67,7 @@ export async function packageTarget(platform, options) {
 `);
         const files = await inventory(plugin);
         if (files.some(file => file.executable)) throw new Error('Executable payloads are prohibited');
-        const manifest = { schemaVersion: 2, ...version, platform,
-            arch: platform === 'macos' ? 'arm64' : 'x64', files };
+        const manifest = { schemaVersion: 3, ...version, targets: { macos: 'arm64', windows: 'x64' }, files };
         await fs.writeFile(path.join(plugin, 'PACKAGE_MANIFEST.json'), JSON.stringify(manifest, null, 2) + '\n');
         const archive = path.join(workspace, filename);
         await run(options.python, [path.join(root, 'scripts/archive.py'), 'zip', plugin, archive]);
@@ -90,10 +87,10 @@ export async function packageTarget(platform, options) {
 async function main() {
     const options = parseOptions(process.argv.slice(2));
     if (options.help) {
-        console.log('node scripts/package.mjs --platform macos|windows|all [--python python3] [--output dist]');
+        console.log('node scripts/package.mjs [--python python3] [--output dist]');
         return;
     }
-    for (const platform of targets(options)) await packageTarget(platform, options);
+    await packagePlugin(options);
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
     main().catch(error => { console.error(error.message); process.exitCode = 1; });

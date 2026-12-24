@@ -51,17 +51,16 @@ jobs:
             --lua build/release-lua/lua-5.1.5/src/lua \
             --luac build/release-lua/lua-5.1.5/src/luac \
             --shuffle-seed 27
-      - name: Package and verify both OS archives
+      - name: Package and verify the shared archive
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: |
-          node scripts/package.mjs --platform all
+          node scripts/package.mjs
           version="${RELEASE_TAG#v}"
           python3 tests/package_native_test.py --lua build/release-lua/lua-5.1.5/src/lua \
-            "dist/fuji-photo-renamer-lightroom-plugin-${version}-macos.zip" \
-            "dist/fuji-photo-renamer-lightroom-plugin-${version}-windows.zip"
+            "dist/fuji-photo-renamer-lightroom-plugin-${version}.zip"
           python3 scripts/archive.py extract \
-            "dist/fuji-photo-renamer-lightroom-plugin-${version}-macos.zip" build/release-installed
+            "dist/fuji-photo-renamer-lightroom-plugin-${version}.zip" build/release-installed
           build/release-lua/lua-5.1.5/src/lua tests/integration/export_pipeline_native_test.lua \
             "$PWD/build/release-installed/FujiPhotoRenamer.lrplugin"
           node scripts/release.mjs verify "$RELEASE_TAG" dist
@@ -90,7 +89,7 @@ jobs:
         with:
           name: release-bundle
           path: dist
-      - name: Verify the actual Windows bundle
+      - name: Verify the shared archive on Windows
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         shell: pwsh
@@ -98,7 +97,7 @@ jobs:
           node scripts/release.mjs verify $env:RELEASE_TAG dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = $env:RELEASE_TAG.Substring(1)
-          ./scripts/test-windows-package.ps1 -Archive "dist/fuji-photo-renamer-lightroom-plugin-$version-windows.zip"
+          ./scripts/test-windows-package.ps1 -Archive "dist/fuji-photo-renamer-lightroom-plugin-$version.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   release:
@@ -127,7 +126,5 @@ jobs:
           version="${RELEASE_TAG#v}"
           gh release create "$RELEASE_TAG" --draft --verify-tag \
             --title "Fuji Photo Renamer $RELEASE_TAG" --notes-file dist/release-notes.md \
-            "dist/fuji-photo-renamer-lightroom-plugin-${version}-macos.zip" \
-            "dist/fuji-photo-renamer-lightroom-plugin-${version}-macos.zip.sha256" \
-            "dist/fuji-photo-renamer-lightroom-plugin-${version}-windows.zip" \
-            "dist/fuji-photo-renamer-lightroom-plugin-${version}-windows.zip.sha256"
+            "dist/fuji-photo-renamer-lightroom-plugin-${version}.zip" \
+            "dist/fuji-photo-renamer-lightroom-plugin-${version}.zip.sha256"

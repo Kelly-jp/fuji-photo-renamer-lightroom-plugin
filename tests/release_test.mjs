@@ -11,15 +11,13 @@ const info = 'VERSION = { major = 0, minor = 10, revision = 3, build = 27 }';
 const changelog = '# Changelog\n\n## Unreleased\n\nFuture work.\n\n## [0.10.3] - 2026-10-24\n\n### Fixed\n\n- Release change.\n\n## 0.10.2\n\n- Older change.\n';
 const plan = () => releasePlan('v0.10.3', info, changelog);
 
-test('extracts only the selected release notes and generates the four exact asset names', () => {
+test('extracts only the selected release notes and generates the two exact asset names', () => {
     const result = plan();
     assert.equal(result.notes, '### Fixed\n\n- Release change.\n');
     assert.equal(result.version, '0.10.3');
     assert.deepEqual(result.assets, [
-        'fuji-photo-renamer-lightroom-plugin-0.10.3-macos.zip',
-        'fuji-photo-renamer-lightroom-plugin-0.10.3-macos.zip.sha256',
-        'fuji-photo-renamer-lightroom-plugin-0.10.3-windows.zip',
-        'fuji-photo-renamer-lightroom-plugin-0.10.3-windows.zip.sha256',
+        'fuji-photo-renamer-lightroom-plugin-0.10.3.zip',
+        'fuji-photo-renamer-lightroom-plugin-0.10.3.zip.sha256',
     ]);
 });
 test('accepts an unbracketed version section and CRLF', () => {
@@ -73,15 +71,15 @@ test('refuses a changed ZIP without changing its checksum', () => fixture(async 
 }));
 test('refuses checksum files naming a different asset', () => fixture(async directory => {
     const checksum = path.join(directory, plan().assets[1]);
-    await fs.writeFile(checksum, (await fs.readFile(checksum, 'utf8')).replace('-macos.zip', '-windows.zip'));
+    await fs.writeFile(checksum, (await fs.readFile(checksum, 'utf8')).replace('0.10.3.zip', '0.10.3-windows.zip'));
     await assert.rejects(verifyAssets(directory, plan()), /SHA-256/);
 }));
 test('refuses missing files', () => fixture(async directory => {
-    await fs.unlink(path.join(directory, plan().assets[3]));
+    await fs.unlink(path.join(directory, plan().assets[1]));
     await assert.rejects(verifyAssets(directory, plan()), /Missing/);
 }));
 test('refuses unintended files in the release upload directory', () => fixture(async directory => {
-    await fs.writeFile(path.join(directory, 'private-photo.jpg'), 'not an asset');
+    await fs.writeFile(path.join(directory, 'fuji-photo-renamer-lightroom-plugin-0.10.3-windows.zip'), 'not an asset');
     await assert.rejects(verifyAssets(directory, plan()), /unexpected/);
 }));
 test('refuses a directory instead of a file', () => fixture(async directory => {

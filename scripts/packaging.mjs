@@ -34,16 +34,14 @@ export function run(command, args, options = {}) {
 }
 
 export function parseOptions(argv) {
-    const result = { platform: process.platform === 'darwin' ? 'macos' : 'windows',
-        python: 'python3', output: path.join(root, 'dist') };
+    const result = { python: 'python3', output: path.join(root, 'dist') };
     for (let index = 0; index < argv.length; index++) {
         const flag = argv[index];
         if (flag === '--help') result.help = true;
-        else if (['--platform', '--python', '--output'].includes(flag) && argv[index + 1] && !argv[index + 1].startsWith('--')) {
+        else if (['--python', '--output'].includes(flag) && argv[index + 1] && !argv[index + 1].startsWith('--')) {
             result[flag.slice(2)] = argv[++index];
         } else throw new Error(`Unknown or incomplete option: ${flag}`);
     }
-    if (!['macos', 'windows', 'all'].includes(result.platform)) throw new Error('Use --platform macos, windows or all');
     result.output = path.resolve(result.output);
     return result;
 }
@@ -70,8 +68,4 @@ export async function copyFile(source, destination) {
     await fs.mkdir(path.dirname(destination), { recursive: true });
     await fs.copyFile(source, destination);
     await fs.chmod(destination, 0o644);
-}
-
-export function targets(options) {
-    return options.platform === 'all' ? ['windows', 'macos'] : [options.platform];
 }
