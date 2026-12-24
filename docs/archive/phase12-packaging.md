@@ -1,6 +1,8 @@
 # Phase 12：ExifTool同梱とOS別パッケージ
 
-以下は0.11.0までの手順と検証履歴です。0.12.0以降の配布手順は [パッケージング](packaging.md) を参照してください。
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase12-packaging.md)。
+
+以下は0.11.0までの手順と検証履歴です。0.12.0以降の配布手順は [パッケージング](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/packaging.md) を参照してください。
 
 ## 対象と設計
 
@@ -22,7 +24,7 @@ Perl公式INSTALLのRelocatable @INCに従い`-Duserelocatableinc -Uuseshrplib`�
 
 Apple Silicon上でネイティブにビルドし、SDKROOTと出力CPUを明示します。検討途中のIntel / Rosettaビルドと、そのためのtoolchain補助はユーザーの指示により取り除きました。
 
-macOSランチャーはApple Siliconを確認し、同梱Perlを絶対パスで起動します。外部PERL5LIB / PERL5OPT等を解除し、ライブラリへの外部注入・環境依存を避けます。Intel Macではエラーにし、システムPerlへ切り替えません。最低OSのビルド設定は11.0ですが、実測した最低対応OS版を意味しません。[判断記録](adr/0002-bundled-exiftool.md)
+macOSランチャーはApple Siliconを確認し、同梱Perlを絶対パスで起動します。外部PERL5LIB / PERL5OPT等を解除し、ライブラリへの外部注入・環境依存を避けます。Intel Macではエラーにし、システムPerlへ切り替えません。最低OSのビルド設定は11.0ですが、実測した最低対応OS版を意味しません。[判断記録](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/adr/0002-bundled-exiftool.md)
 
 ## 準備とZIP生成
 

@@ -1,15 +1,46 @@
 # パッケージング
 
-macOS Apple SiliconとWindows x64で同じLuaソースが動作するため、両OS共通のZIPを配布します。ZIP生成はNode.jsとPython標準ライブラリで行います。収録するのはプラグインのLuaソース、MITライセンス、インストール説明、マニフェストです。Adobe SDK、テスト用Lua、ExifTool、Perl、dkjsonは収録対象外です。
+v0.12.0からmacOS Apple Silicon・Windows x64共通のZIPを配布しています。ビルドにはNode.js 20以上とPython 3.9以上が必要です。追加パッケージ、ネットワーク接続、ネイティブコンパイラーは不要です。
+
+## 生成
+
+リポジトリのルートで次を実行します。
 
 ```sh
 node scripts/package.mjs
 ```
 
-任意の空きディレクトリは `--output <directory>` で指定します。既定の出力先は `dist/` です。旧OS別ZIPは自動削除せず、同名のファイルは上書きしません。旧ZIPを残したまま新しい配布物だけを取り出すには、`node scripts/package.mjs --output dist/shared` のように空の出力先を指定してください。検査は両OSの対応アーキテクチャ、ファイル一覧、SHA-256、実行権限、ソースとの一致、想定外の実行コード・依存の有無を確認します。マニフェストはスキーマ3を使い、`targets` に `macos: arm64` と `windows: x64` を記録します。
+既定の出力先は `dist/` です。任意の空きディレクトリは `--output <directory>` で指定できます。例えば、旧OS別ZIPや既存配布物を残したまま新しい出力を生成するには、次のコマンドを使用します。
 
-配布試験では日本語と空白のある場所へZIPを展開し、テスト用Lua 5.1でJPEGとXMPの読取、命名・同名回避、分割JUMBF除去、入力の不変を確認します。Windows x64のCIでは固定LuaソースのSHA-256を検証してテスト用インタープリターをコンパイルします。このテスト用インタープリターにはUTF-8コードページを指定します。Lightroom ClassicのWindowsホストでの日本語パス対応は実機検証項目です。
+```sh
+node scripts/package.mjs --output dist/shared
+```
 
-旧版から更新する場合はZIPを新規フォルダーに展開します。旧版のパッケージ構成はPhase 12に記録しています。[開発・検証履歴](phase12-packaging.md)
+同名のZIP・SHA-256ファイルは上書きしません。古い配布物も自動削除しません。
 
-リリース前検証とRelease下書きのどちらでも、macOSで生成したZIPとSHA-256をWindowsへ渡し、同じZIPを検証します。[リリース手順](releases.md)
+## 配布物
+
+```text
+fuji-photo-renamer-lightroom-plugin-<version>.zip
+fuji-photo-renamer-lightroom-plugin-<version>.zip.sha256
+```
+
+ZIPには `FujiPhotoRenamer.lrplugin/` と、その中の許可されたLuaソース、MITライセンス、ビルド時に生成するINSTALL.md、PACKAGE_MANIFEST.jsonを収録します。Adobe SDK、テスト用Lua、個人の画像、ExifTool、Perl、dkjson、ネイティブ実行ファイルは収録しません。
+
+マニフェストはスキーマ3で、版、対象（`macos: arm64` と `windows: x64`）、収録ファイルのパス・SHA-256・実行権限を保持します。配布検証はマニフェスト・ソース・ZIPの実内容とSHA-256が一致するか、不要なファイル・実行コードが含まれないかを確認します。
+
+## ZIPの動作確認
+
+macOS上で、日本語・空白を含むフォルダーにZIPを展開して別のテスト用Lua 5.1で命名、同名回避、XMPの読み取り、JUMBF除去、原本のバイト列不変を確認します。Windows x64のCIでも、macOSで生成した同じZIPをテスト用Luaで確認します。テスト用Luaは公式ソースと固定SHA-256を照合してからビルドし、配布ZIPには含めません。
+
+SHA-256ファイルがZIPの内容と一致することは、macOSなら生成・ダウンロードしたフォルダーで、例えば次のように確認できます。
+
+```sh
+shasum -a 256 -c fuji-photo-renamer-lightroom-plugin-0.12.0.zip.sha256
+```
+
+Windows PowerShellでは `Get-FileHash -Algorithm SHA256` でZIPの値を表示し、対応する `.sha256` の先頭の64桁と比較してください。
+
+CIの詳しい手順は[テスト](testing.md)と[リリース手順](releases.md)を参照してください。WindowsのLightroom Classic実機は未検証です。
+
+旧版の配置方式・同梱依存の記録は[Phase 12の履歴](archive/phase12-packaging.md)に保存しています。旧版のフォルダーへ上書き展開しないでください。

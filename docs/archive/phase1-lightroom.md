@@ -1,5 +1,7 @@
 # Phase 1：Lightroom Classic 最小技術検証
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase1-lightroom.md)。
+
 ## 判定と実装範囲
 
 2026-10-08：**実装・Lua 自動検証は完了。macOS の基本書き出しと安全性についてユーザーから確認報告あり。全体の成立判定は継続中で、ユーザーの次フェーズ指示により Phase 2 へ移行（残課題は継続）。**

@@ -1,5 +1,7 @@
 # Phase 9：書き出しパイプライン統合
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase9-export-integration.md)。
+
 ## 実装と状態
 
 バージョン `0.8.3.20`。Phase 1 の固定 `test_` 命名を終え、書き出し画面のテンプレートで実際の JPEG を保存します。対応トークンは 9 個で、Extension / ISO / FocalLength / Sequence は廃止済み。拡張子はレンダリング結果から自動付加します。Lightroom 内の今回の経路はまだ手動確認していません。
@@ -70,7 +72,7 @@ Sequence トークンの廃止はユーザー指示による仕様変更です�
 
 ## トークン表記の追加確認（2026-10-10）
 
-今回の更新では、空白を含むレンズ名・元名等をハイフンでつなぎます。FilmSim は Rust 版の表示名規則へ変換します。[具体的な対応表](tokens.md#トークン値のハイフン表記2026-10-10)
+今回の更新では、空白を含むレンズ名・元名等をハイフンでつなぎます。FilmSim は Rust 版の表示名規則へ変換します。[具体的な対応表](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/tokens.md#トークン値のハイフン表記2026-10-10)
 
 0.8.3.20 を再読み込みし、長いレンズ名を持つ写真で `{Lens}_{FilmSim}_{Original}` をプレビュー・書き出ししてください。連続空白が1本のハイフンとなり、元の大小文字と型番・焦点距離の記号が保持されること、FilmSim の表示が対応表に一致することを確認します。既存出力を変更せず、同名時の _001 / _002 が引き続き付くことも確認します。元 RAW / JPG / XMP の SHA-256 を前後比較します。この更新の実機結果は未記録です。
 

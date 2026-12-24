@@ -1,5 +1,7 @@
 # Phase 8：Lightroom 書き出し設定 UI
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase8-export-dialog.md)。
+
 ## 実装と限定範囲
 
 `ui/ExportDialog.lua` に設定・プレビュー・検証表示を分離し、ルートの ExportServiceProvider から呼びます。バージョンは `0.7.2.16`、書き出し先の表示名は「Fuji Photo Renamer — 開発検証版」です。

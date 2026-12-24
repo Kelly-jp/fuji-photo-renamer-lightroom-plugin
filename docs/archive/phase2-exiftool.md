@@ -1,5 +1,7 @@
 # Phase 2：ExifTool 単体連携
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase2-exiftool.md)。
+
 ## 状態と範囲
 
 2026-10-08、ユーザーの「次のフェーズに移行」という指示により開始しました。Phase 1 の macOS 基本保存、同名時非上書き、元 RAW / XMP のチェックサム不変は確認報告済みです。Windows 等の残課題は継続し、全プラットフォーム検証完了とはみなしません。
