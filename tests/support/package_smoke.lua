@@ -46,6 +46,7 @@ local files = {
 local function forbidden() error('unexpected process or UI') end
 local captured = read(source)
 local xml = assert(loadfile('tests/support/xml_dom.lua'))()
+local domText = read(work .. '/dom.txt')
 local sdk = {
     LrTasks = { pcall = pcall, execute = forbidden },
     LrDialogs = { message = forbidden }, LrShell = {}, LrApplication = {},
@@ -53,7 +54,7 @@ local sdk = {
     LrPathUtils = paths, LrFileUtils = files,
     LrLogger = function() return { enable = function() end, warn = forbidden } end,
     LrXml = { parseXml = function(data)
-        assert(data == read(sidecar)); return xml.fromText(read(work .. '/dom.txt'))
+        assert(data == read(sidecar)); return xml.fromText(domText)
     end },
     LrMD5 = { digest = forbidden },
 }
@@ -84,7 +85,11 @@ local function export(clean)
     assert(#failures == 0, table.concat(failures, '\n'))
     assert(not exists(render))
 end
-export(false); export(true)
+export(false)
+-- Exercise both line endings in the same integration test, regardless of the host.
+local lfDom = domText:gsub('\r\n', '\n')
+domText = domText == lfDom and lfDom:gsub('\n', '\r\n') or lfDom
+export(true)
 local base = output .. '/X-H2S_CLASSIC-Neg_写真-1'
 assert(read(base .. '.jpg') == fixture.add(captured, true))
 assert(read(base .. '_001.jpg') == captured)

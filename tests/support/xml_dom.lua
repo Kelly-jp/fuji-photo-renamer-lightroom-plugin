@@ -24,6 +24,8 @@ function Node:text() return self.value end
 local function fromText(text)
     local stack, root = {}
     for line in text:gmatch('[^\n]+') do
+        -- Python の標準出力は Windows では CRLF になる。
+        line = line:gsub('\r$', '')
         local parent = stack[#stack]
         if line == '/' then
             table.remove(stack)
