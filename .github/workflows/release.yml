@@ -64,7 +64,7 @@ jobs:
           build/release-lua/lua-5.1.5/src/lua tests/integration/export_pipeline_native_test.lua \
             "$PWD/build/release-installed/FujiPhotoRenamer.lrplugin"
           node scripts/release.mjs verify "$RELEASE_TAG" dist
-      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (node24)
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v6 (node24)
         with:
           name: release-bundle
           path: dist/
