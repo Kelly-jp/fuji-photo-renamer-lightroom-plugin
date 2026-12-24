@@ -21,15 +21,13 @@ export function releasePlan(tag, info, changelog) {
     const next = sections.find(candidate => candidate.index > entry.index);
     const notes = changelog.slice(entry.index + entry[0].length, next?.index ?? changelog.length).trim();
     if (!notes) throw new Error('Release notes must not be empty');
-    const assets = ['macos', 'windows'].flatMap(platform => {
-        const name = `fuji-photo-renamer-lightroom-plugin-${version}-${platform}.zip`;
-        return [name, `${name}.sha256`];
-    });
+    const name = `fuji-photo-renamer-lightroom-plugin-${version}.zip`;
+    const assets = [name, `${name}.sha256`];
     return { tag, version, notes: `${notes}\n`, assets };
 }
 
 export async function verifyAssets(directory, plan) {
-    // Only the two OS ZIPs, their checksums and matching notes may reach the release job.
+    // Only the shared ZIP, its checksum and matching notes may reach the release job.
     const expected = [...plan.assets, 'release-notes.md'].sort();
     const names = (await fs.readdir(directory)).sort();
     if (JSON.stringify(names) !== JSON.stringify(expected)) throw new Error('Missing or unexpected release assets');

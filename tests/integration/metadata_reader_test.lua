@@ -12,16 +12,22 @@ local function harness(paths, values, options)
             if options.scanError then return nil, options.scanError end
             return paths
         end },
-        reader = { readMetadata = function(path, settings)
+        resolver = resolver,
+    }
+    local tool = {
+        readMetadata = function(path)
             calls[#calls + 1] = path
-            equal(settings.executablePath, '/tools/exiftool')
             if options.failedPath == path then return nil, options.readError end
             return { metadata = values[path], warnings = { 'read warning' },
                 fieldSources = { camera = { sourcePath = path, tag = 'fixture-tag' } } }
-        end }, resolver = resolver,
+        end,
     }
     return { read = function(cancel, rendered)
-        return reader.read('/photos/source.jpg', 'same_then_parent', '/tools/exiftool', cancel, rendered)
+        return reader.read('/photos/source.jpg', {
+            mode = 'same_then_parent', isCanceled = cancel,
+            isRenderedSource = rendered, reader = tool, plan = options.plan or { files = true, catalog = {} },
+            photo = options.photo,
+        })
     end, calls = calls, scanned = scanned }
 end
 for _, kind in ipairs { 'xmp', 'raw', 'jpeg' } do
@@ -35,6 +41,32 @@ for _, kind in ipairs { 'xmp', 'raw', 'jpeg' } do
         equal(h.scanned.original, '/photos/source.jpg'); equal(h.scanned.mode, 'same_then_parent')
     end)
 end
+test('catalog values keep their provenance and absent catalog fields stay missing', function()
+    local h = harness({ raw = 'raw' }, { raw = { camera = 'RAW', lens = 'old', lensMaker = 'SIGMA' } }, {
+        plan = { files = true, catalog = { camera = true, lens = true } },
+        photo = { getFormattedMetadata = function(_, key)
+            if key == 'cameraModel' then return 'X-T6' end
+            equal(key, 'lens')
+        end },
+    })
+    local result = assert(h.read())
+    equal(result.metadata.camera, 'X-T6'); equal(result.metadata.lens, nil)
+    equal(result.fieldSources.camera.sourceKind, 'catalog'); equal(result.fieldSources.camera.tag, 'cameraModel')
+    equal(result.fieldSources.lensMaker.sourceKind, 'raw'); equal(result.fieldSources.lens, nil)
+    local missing = {}
+    for _, field in ipairs(result.missingFields) do missing[field] = true end
+    equal(missing.lens, true); equal(missing.camera, nil)
+end)
+test('keeps protected inputs and excludes only the rendered JPEG without metadata reads', function()
+    local h = harness({ raw = 'raw', xmp = 'sidecar', jpeg = 'render' }, {}, { plan = { files = false, catalog = {} } })
+    local result = assert(h.read(nil, function(path) return path == 'render' end))
+    equal(#h.calls, 0); equal(result.paths.raw, 'raw'); equal(result.paths.xmp, 'sidecar'); equal(result.paths.jpeg, nil)
+end)
+test('keeps ambiguous source errors without metadata reads', function()
+    local err = { code = 'AmbiguousSource', message = 'Multiple sidecars' }
+    local h = harness({}, {}, { plan = { files = false, catalog = {} }, scanError = err })
+    local result, actual = h.read(); equal(result, nil); equal(actual, err); equal(#h.calls, 0)
+end)
 test('merges fields and preserves priority and original responses', function()
     local paths = { xmp = 'xmp', raw = 'raw', jpeg = 'jpeg' }
     local values = { xmp = { camera = 'X-H2S', lens = '  ' },
@@ -50,7 +82,7 @@ test('empty discovery yields missing fields without a read', function()
     local h = harness({}, {}); local result = assert(h.read())
     equal(#h.calls, 0); equal(next(result.metadata), nil); equal(#result.missingFields, 8)
 end)
-test('preserves a scan error without executing ExifTool', function()
+test('preserves a scan error without reading any files', function()
     local err = { code = 'AmbiguousSource', message = 'Two RAW candidates' }
     local h = harness({}, {}, { scanError = err }); local result, actual = h.read()
     equal(result, nil); equal(actual, err); equal(#h.calls, 0)

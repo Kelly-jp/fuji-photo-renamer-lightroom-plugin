@@ -1,5 +1,7 @@
 # ADR 0002：OS別ExifToolとmacOS用Perlの同梱
 
+0.12.0で実行依存の同梱を終了しました。このADRは旧配布の履歴です。[移行記録](../sdk-lua-migration.md)
+
 ## 背景
 
 ユーザーにExifTool / Perlの追加インストールを求めず、固定バージョン・公式ハッシュ・第三者通知を伴うZIPが必要です。macOS用pkgやシステムPerlだけを利用する方式は自己完結要件を満たしません。

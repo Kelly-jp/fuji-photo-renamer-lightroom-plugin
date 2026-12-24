@@ -10,40 +10,23 @@ return function()
         return chunk(moduleContext)
     end
     local scanner = loadModule('infrastructure/MetadataSourceResolver.lua', context)
-    local reader = loadModule('ExifToolLoader.lua', context)
+    local reader = loadModule('MetadataLoader.lua', context)
     local resolver = loadModule('core/MetadataResolver.lua')
     local normalizer = loadModule('core/ManufacturerNormalizer.lua')
-    local executables = dialogs.runOpenPanel {
-        title = 'Phase 4：検証用 ExifTool 実行ファイルを選択',
-        canChooseFiles = true, canChooseDirectories = false, allowsMultipleSelection = false,
-    }
-    if not executables or not executables[1] then return end
     local photos = dialogs.runOpenPanel {
         title = 'Phase 4：元 JPG / JPEG / RAF / DNG を選択',
         canChooseFiles = true, canChooseDirectories = false, allowsMultipleSelection = false,
     }
     if not photos or not photos[1] then return end
-    local paths, scanError = scanner.resolve(photos[1], 'same_then_parent')
-    if not paths then
-        dialogs.message('Phase 4：探索に失敗しました', scanError.code .. '：' .. scanError.message, 'critical')
+    local metadataReader = loadModule('infrastructure/MetadataReader.lua', { scanner = scanner, resolver = resolver })
+    local result, err = metadataReader.read(photos[1], {
+        mode = 'same_then_parent', reader = reader, plan = { files = true, catalog = {} },
+    })
+    if not result then
+        dialogs.message('Phase 4：統合に失敗しました', err.code .. '：' .. err.message, 'critical')
         return
     end
-    local sources, warnings = {}, {}
-    for _, kind in ipairs { 'xmp', 'raw', 'jpeg' } do
-        if paths[kind] then
-            local result, readError = reader.readMetadata(paths[kind], { executablePath = executables[1] })
-            if not result then
-                local detail = readError.code .. '：' .. readError.message
-                if readError.stderr then detail = detail .. '\n' .. readError.stderr end
-                dialogs.message('Phase 4：' .. kind .. ' の読取に失敗しました', detail, 'critical')
-                return
-            end
-            sources[kind] = { metadata = result.metadata, fieldSources = result.fieldSources }
-            for _, warning in ipairs(result.warnings) do warnings[#warnings + 1] = kind .. '：' .. warning end
-        end
-    end
-    local result, mergeError = resolver.resolve(sources)
-    if not result then dialogs.message('Phase 4：統合に失敗しました', mergeError.message, 'critical'); return end
+    local warnings = result.warnings
     local lines = { '項目ごとに XMP → RAW → JPG の順で有効な値を採用します。' }
     for _, field in ipairs { 'captureDateTime', 'cameraMaker', 'camera', 'lensMaker', 'lens', 'filmSim', 'iso', 'focalLength' } do
         local origin = result.fieldSources[field]

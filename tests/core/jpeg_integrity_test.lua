@@ -56,4 +56,27 @@ test('rejects a missing first fragmented APP11 packet', function()
     local truncated = input:sub(1, 2) .. input:sub(length + 5)
     local result, err = integrity.inspect(truncated); equal(result, nil); equal(err.code, 'InvalidJpeg')
 end)
+test('detects a JUMBF packet beyond EOI independently of the segment parser', function()
+    local trailing = fixture.add(jpeg):sub(3, -#jpeg + 2 - 1)
+    local input = jpeg .. trailing
+    local result, err = integrity.verifyRemoval(input, input)
+    equal(result, nil); equal(err.code, 'JumbfRemaining')
+end)
+test('refuses a malformed mandatory JUMBF description', function()
+    local data = fixture.add(jpeg):gsub('jumd', 'fake')
+    local result, err = integrity.inspect(data)
+    equal(result, nil); equal(err.code, 'InvalidJpeg')
+end)
+for _, change in ipairs {
+    function(s) return (s:gsub('jumb', 'bmuj')) end,
+    function(s) return s:sub(1, 10) .. '\0\0\0\0' .. s:sub(15) end,
+    function(s) return (s:gsub('JP\0\1\0\0\0\2', 'JP\0\1\0\0\0\1')) end,
+    function(s) return (s:gsub('JP\0\1\0\0\0\2', 'JP\0\1\0\0\0\3')) end,
+    function(s) return (s:gsub('(jumb.-)jumb', '%1oops', 1)) end,
+} do
+    test('rejects inconsistent packet header or sequence', function()
+        local result, err = integrity.inspect(change(fixture.add(jpeg, true)))
+        equal(result, nil); equal(err.code, 'InvalidJpeg')
+    end)
+end
 print(string.format('%d JPEG-integrity tests passed.', count))

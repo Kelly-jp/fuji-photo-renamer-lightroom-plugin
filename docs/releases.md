@@ -4,12 +4,11 @@
 
 `.github/workflows/release.yml`は`vMAJOR.MINOR.PATCH`タグのpushで起動します。タグのコミットが`main`に含まれ、`Info.lua`とタグの版が一致し、`CHANGELOG.md`にその版の説明がある場合だけ進みます。自動公開はせず、添付物をそろえたRelease下書きを作成します。
 
-1. `macos-15`のApple Siliconランナーでテスト用Lua 5.1.5をSHA-256検証済みの公式ソースからビルドする。
-2. 既存スクリプトで固定版ExifTool・Perlを準備する。Perlの標準テストも省略しない。
-3. 全Luaテスト・配布テストを実行し、macOS / WindowsのZIPを生成する。
-4. ZIPの内容・ハッシュ・ライセンス、macOSのad-hoc署名、同梱ExifToolと解凍済みプラグインの処理を確認する。
-5. `windows-2022`で同じZIPを受け取り、Windows同梱ExifToolの版・合成JPEGのMake/Model読取・入力ハッシュ不変を確認する。外部PerlやPATH上のExifToolは使わない。
-6. 両ジョブ成功後、Ubuntu上で添付物のSHA-256とリリースノートを再確認し、GitHub CLIでRelease下書きを作る。
+1. `macos-15` のApple Siliconランナーで、公式ソースのSHA-256を検証してテスト用Lua 5.1.5をビルドする。
+2. Lua、Node.js、Pythonのテストを実行し、共通ZIPを1つ生成する。
+3. ZIPの内容・ハッシュ、ソースとの一致、依存バイナリが含まれないことを検査する。解凍したプラグインをテスト用Luaで読み込み、命名、衝突回避、C2PA削除、入力のバイト列不変を確認する。
+4. `windows-2022` で同じZIPを受け取り、公式ソースからビルドしたWindows x64のLua 5.1でコア・SDK境界テストと解凍済みZIPの動作試験を実行する。
+5. 両ジョブ成功後、Ubuntu上で添付物のSHA-256とリリースノートを再確認し、GitHub CLIでRelease下書きを作る。
 
 ビルドの成果物をWindows検証・Release作成へそのまま渡し、公開前に再ビルドしません。ZIP・チェックサム・ノート以外の予期しないファイルがある場合も停止します。
 
@@ -19,9 +18,11 @@
 - 組織・リポジトリでActionsを制限している場合は、使用するGitHub公式のcheckout / setup-node / setup-python / upload-artifact / download-artifactを許可する。
 - Release作成ジョブは自動の`GITHUB_TOKEN`に`contents: write`を指定する。組織ポリシーで許可されているか確認する。PATやDeveloper ID証明書の登録は不要。
 
-版・CHANGELOG・リリース処理を変更するPRとmainへのpushでは、`Release preflight`が実リポジトリのInfo.luaと版別ノートの整合性を確認します。版を更新する場合は、PR時点でその版のノートを用意してください。
+main向けのPRとmainへのpushでは、`Release preflight`が実リポジトリのInfo.luaと版別ノートの整合性を確認します。版を更新する場合は、PR時点でその版のノートを用意してください。
 
-Actionは確認済みの完全コミットSHAで固定しています。更新時は公式リポジトリの対応タグと変更内容を確認して差し替えます。ランナーは`latest`を使わず、macOSでは`arm64`も明示確認します。初回はPerlのコンパイルと標準テストのため時間がかかります。現在はビルド済みバイナリのキャッシュ共有を行いません。
+Actionは確認済みの完全コミットSHAで固定しています。更新時は公式リポジトリの対応タグと変更内容を確認して差し替えます。ランナーは`latest`を使わず、macOSでは`arm64`も明示確認します。Luaのビルドはテスト用です。配布ZIPにテスト用インタープリターを含めません。
+
+ビルド・検証用のNode.jsは26.15.1、Pythonは3.15.3に固定します。GitHub Actions自体が使用するランタイムとは別です。
 
 ## リリースの準備
 
@@ -59,18 +60,16 @@ Actionは確認済みの完全コミットSHAで固定しています。更新�
 
 ## 下書きの確認と公開
 
-Actionsの`Release draft`が成功すると、Releasesに下書きができます。以下の4ファイルが添付されます。
+Actionsの`Release draft`が成功すると、Releasesに下書きができます。以下の2ファイルが添付されます。
 
 ```text
-fuji-photo-renamer-lightroom-plugin-<version>-macos.zip
-fuji-photo-renamer-lightroom-plugin-<version>-macos.zip.sha256
-fuji-photo-renamer-lightroom-plugin-<version>-windows.zip
-fuji-photo-renamer-lightroom-plugin-<version>-windows.zip.sha256
+fuji-photo-renamer-lightroom-plugin-<version>.zip
+fuji-photo-renamer-lightroom-plugin-<version>.zip.sha256
 ```
 
 対象コミット・版・Releaseノート・添付物を確認し、ZIPを解凍してLightroomで確認後、GitHub画面から公開します。初期の配布を検証扱いにする場合は、公開時にPre-releaseを選択します。ワークフローは公開状態・Latest扱い・リポジトリ設定を自動変更しません。
 
-macOSの署名はad-hocのままで、Developer ID署名・公証を追加するものではありません。Windowsジョブの成功も、Lightroom ClassicのUI・書き出し・Explorer操作の実機確認を意味しません。[残る環境検証](phase12-packaging.md)
+実機でのUI・書き出しの検証範囲は移行記録に記載します。[実機検証](sdk-lua-migration.md)
 
 ## 失敗・再実行
 
@@ -87,10 +86,10 @@ node --test tests/release_test.mjs tests/packaging_test.mjs
 python3 tests/windows_release_test.py
 ```
 
-Windows機では、検証済みWindows ZIPに対して次も実行できます。
+Windows機では、検証済みの共通ZIPに対して次も実行できます。
 
 ```sh
-python scripts/verify-windows-release.py dist/fuji-photo-renamer-lightroom-plugin-0.10.5-windows.zip
+./scripts/test-windows-package.ps1 -Archive dist/fuji-photo-renamer-lightroom-plugin-0.12.0.zip
 ```
 
 ## 出典

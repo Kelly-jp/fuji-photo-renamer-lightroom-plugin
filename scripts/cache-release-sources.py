@@ -1,7 +1,6 @@
 #!/usr/bin/env python3
 """Cache pinned release sources via standard HTTPS, independent of Node's HTTP parser."""
 import hashlib
-import json
 import os
 from pathlib import Path
 import re
@@ -51,10 +50,13 @@ def cache_source(source, directory):
 
 
 def main():
-    sources = json.loads((ROOT / 'scripts/exiftool-lock.json').read_text(encoding='utf-8'))['sources']
-    for source in sources.values():
-        cached = cache_source(source, ROOT / '.cache/downloads')
-        print('Verified cache: ' + cached.name)
+    # Only the CI test interpreter uses this source. No downloads occur during packaging.
+    cached = cache_source({
+        'filename': 'lua-5.1.5.tar.gz',
+        'url': 'https://www.lua.org/ftp/lua-5.1.5.tar.gz',
+        'sha256': '2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333',
+    }, ROOT / '.cache/downloads')
+    print('Verified test source: ' + cached.name)
 
 
 if __name__ == '__main__':

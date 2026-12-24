@@ -3,6 +3,22 @@ local normalizer = assert(dependencies.normalizer)
 local metadataResolver = assert(dependencies.metadataResolver)
 local Resolver = {}
 local textTokens = { Camera = 'camera', Lens = 'lens', FilmSim = 'filmSim' }
+local catalogFields = {
+    Date = 'captureDateTime', Time = 'captureDateTime', DateTime = 'captureDateTime',
+    CameraMaker = 'cameraMaker', Camera = 'camera', Lens = 'lens',
+}
+
+function Resolver.metadataPlan(parsed, useCatalog)
+    local plan = { files = false, catalog = {} }
+    for token in pairs(parsed.tokens) do
+        if token ~= 'Original' then
+            local field = useCatalog and catalogFields[token]
+            if field then plan.catalog[field] = true else plan.files = true end
+        end
+    end
+    return plan
+end
+
 -- Display names follow fphoto-renamer; canonical metadata IDs remain untouched.
 local filmSimNames = {
     PROVIA = 'PROVIA', VELVIA = 'Velvia', ASTIA = 'ASTIA',

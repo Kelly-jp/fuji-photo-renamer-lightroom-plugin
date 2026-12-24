@@ -104,60 +104,73 @@ local function newHarness(options)
         exclusions = exclusions, postProcessing = postProcessing })
     state.provider = loadModule('lightroom/ExportServiceProvider.lua', {
         dialogs = namespaces.LrDialogs, fileUtils = namespaces.LrFileUtils, pathUtils = namespaces.LrPathUtils,
-        tasks = namespaces.LrTasks, ui = ui, parser = parser, tokens = tokens, sanitizer = sanitizer,
+        tasks = namespaces.LrTasks, ui = ui, tokens = tokens, sanitizer = sanitizer,
         exclusions = exclusions, postProcessing = postProcessing,
         logger = { warn = function(_, message) state.warnings[#state.warnings + 1] = message end },
-        reader = { resolveExecutablePath = function()
-            if options.toolException then error('Path check exception') end
-            if options.missingTool then return nil, { code = 'ExecutableMissing', message = 'Missing tool' } end
-            return '/test/exiftool'
-        end,
-            readMetadata = function(path, settings)
-                assert(path == rendered and settings.executablePath == '/test/exiftool')
+        reader = {
+            readMetadata = function(path, isCanceled)
+                assert(type(isCanceled) == 'function')
+                if path ~= rendered then
+                    state.fileReads = (state.fileReads or 0) + 1
+                    return { metadata = options.metadata or { captureDateTime = '2026:10:08 12:34:56', cameraMaker = 'FUJIFILM' },
+                        warnings = options.warnings or {} }
+                end
                 state.renderReads = (state.renderReads or 0) + 1
                 if options.renderReadError then return nil, { code = 'ProcessFailed', message = 'Render read failed' } end
                 if options.cancelRenderRead then state.cancelRequested = true end
                 return { metadata = { filmSim = options.renderFilm, camera = 'Wrong' },
                     fieldSources = { filmSim = options.renderTag and { tag = options.renderTag } } }
             end,
-            prepareC2pa = function(cap, settings)
+        },
+        artifacts = {
+            capture = function() return {} end,
+            prepare = function(cap, isCanceled)
                 state.c2paCalls = (state.c2paCalls or 0) + 1
-                assert(settings.executablePath == '/test/exiftool')
+                assert(type(isCanceled) == 'function')
                 if options.c2paError then return nil, { code = 'C2paVerificationFailed', message = 'Verification failed' } end
                 files['/temporary/c2pa-clean.jpg'] = 'file'
                 if options.cancelC2pa then state.cancelRequested = true end
-                return { artifact = cap }
+                return '/temporary/c2pa-clean.jpg'
             end,
-            releaseC2pa = function()
+            release = function()
                 state.releases = (state.releases or 0) + 1
                 files['/temporary/c2pa-clean.jpg'] = nil
                 return {}
             end,
-        },
-        artifacts = {
-            capture = function() return {} end,
             commitPath = function()
                 if options.commitError then return nil, { code = 'ArtifactRejected', message = 'Changed render' } end
                 files[rendered] = nil
                 return '/temporary/c2pa-clean.jpg'
             end,
         },
-        metadataReader = { read = function(path, mode, executable, cancel)
-            state.reads = (state.reads or 0) + 1
-            state.lastRead = { path = path, mode = mode, executable = executable }
-            if options.onRead then options.onRead(state, cancel) end
-            if options.readError or options.firstReadError and state.reads == 1 then
-                return nil, { code = 'ReadError', message = 'Read failed' }
-            end
-            return { metadata = options.metadata or { captureDateTime = '2026:10:08 12:34:56', cameraMaker = 'FUJIFILM' }, paths = { raw = path }, warnings = options.warnings or {} }
-        end },
+        metadataReader = loadModule('infrastructure/MetadataReader.lua', {
+            resolver = metadataResolver,
+            scanner = { resolve = function(path, mode)
+                state.reads = (state.reads or 0) + 1
+                state.lastRead = { path = path, mode = mode }
+                if options.onRead then options.onRead(state) end
+                if options.readError or options.firstReadError and state.reads == 1 then
+                    return nil, { code = 'ReadError', message = 'Read failed' }
+                end
+                return { raw = path }
+            end },
+        }),
         fileSystem = loadModule('infrastructure/FileSystem.lua', { fileUtils = namespaces.LrFileUtils,
             pathUtils = namespaces.LrPathUtils, collisions = loadModule('core/CollisionResolver.lua', { sanitizer = sanitizer }) }),
     })
     local rendition = {
         wasSkipped = options.skipped,
         photo = {
+            getFormattedMetadata = function(_, key)
+                assert(key == 'cameraMake' or key == 'cameraModel' or key == 'lens')
+                if options.formattedError then error('Catalog read error') end
+                return options.catalog and options.catalog[key]
+            end,
             getRawMetadata = function(_, key)
+                if key == 'dateTimeOriginalISO8601' then
+                    state.dateReads = (state.dateReads or 0) + 1
+                    return options.catalog and options.catalog[key]
+                end
                 assertEqual(key, 'path')
                 if options.metadataException then error('Metadata exception') end
                 if options.noPath then return nil end
@@ -186,9 +199,17 @@ local function newHarness(options)
     if options.unsafeSettings then state.settings.LR_export_destinationType = 'sourceFolder' end
     local context = {
         propertyTable = state.settings,
-        configureProgress = function() state.progressConfigured = true; return progress end,
+        exportSession = { countRenditions = function()
+            return options.originalPaths and #options.originalPaths or options.repeatCount or 1
+        end },
+        configureProgress = function(_, args)
+            state.progressConfigured = true
+            state.progressTitle = args.title
+            return progress
+        end,
         renditions = function(_, args)
             assert(state.progressConfigured)
+            state.iterated = true
             assertEqual(args.stopIfCanceled, true)
             local i = 0
             return function()

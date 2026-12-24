@@ -1,5 +1,6 @@
 local Resolver = {}
 local priority = { 'xmp', 'raw', 'jpeg' }
+local catalogOnly = { 'catalog' }
 local textFields = { cameraMaker = true, camera = true, lensMaker = true, lens = true, filmSim = true }
 local canonicalFields = { 'captureDateTime', 'cameraMaker', 'camera', 'lensMaker', 'lens', 'filmSim', 'iso', 'focalLength' }
 
@@ -57,13 +58,13 @@ function Resolver.resolve(sources)
     if sources == nil then sources = {} end
     if type(sources) ~= 'table' then return failure('InvalidInput', '入力元はテーブルで指定してください。') end
     for kind in pairs(sources) do
-        if kind ~= 'xmp' and kind ~= 'raw' and kind ~= 'jpeg' then
+        if kind ~= 'xmp' and kind ~= 'raw' and kind ~= 'jpeg' and kind ~= 'catalog' then
             return failure('InvalidSourceKind', '対応していない入力元です：' .. tostring(kind))
         end
     end
     local fields = {}
     for _, name in ipairs(canonicalFields) do fields[name] = true end
-    for _, kind in ipairs(priority) do
+    for _, kind in ipairs { 'catalog', 'xmp', 'raw', 'jpeg' } do
         local source = sources[kind]
         if source ~= nil then
             if type(source) ~= 'table' then return failure('InvalidSource', '入力元の形式が不正です。', kind) end
@@ -91,7 +92,10 @@ function Resolver.resolve(sources)
     local result = { metadata = {}, fieldSources = {}, missingFields = {}, rejectedValues = {} }
     for _, field in ipairs(names) do
         local found = false
-        for _, kind in ipairs(priority) do
+        -- 明示的にカタログを指定した項目は、欠落時もファイルの値で補わない。
+        local catalog = sources.catalog
+        local selected = catalog and (catalog.metadata[field] ~= nil or (catalog.fieldSources or {})[field])
+        for _, kind in ipairs(selected and catalogOnly or priority) do
             local source = sources[kind]
             local value = source and source.metadata[field]
             if value ~= nil then

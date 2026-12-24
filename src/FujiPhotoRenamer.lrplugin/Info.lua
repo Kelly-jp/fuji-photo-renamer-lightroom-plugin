@@ -16,5 +16,5 @@ return {
     },
     LrExportMenuItems = diagnosticMenuItems,
     LrLibraryMenuItems = diagnosticMenuItems,
-    VERSION = { major = 0, minor = 11, revision = 0, build = 30 },
+    VERSION = { major = 0, minor = 12, revision = 0, build = 31 },
 }

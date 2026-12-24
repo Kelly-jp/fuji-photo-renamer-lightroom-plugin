@@ -9,7 +9,7 @@ function Fixture.add(jpeg, fragmented)
         return '\255\235' .. u16(#data + 2) .. data
     end
     local segment
-    if fragmented then segment = packet(1, body:sub(1, 32)) .. packet(2, body:sub(33))
+    if fragmented then segment = packet(1, body:sub(1, 32)) .. packet(2, body:sub(1, 8) .. body:sub(33))
     else segment = packet(1, body) end
     return jpeg:sub(1, 2) .. segment .. jpeg:sub(3)
 end

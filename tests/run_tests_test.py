@@ -17,15 +17,13 @@ spec.loader.exec_module(runner)
 class RunnerTest(unittest.TestCase):
     def setUp(self):
         self.args = SimpleNamespace(suite="core", lua="/tools/Lua 5.1/lua", luac="/tools/Lua 5.1/luac",
-                                    exiftool="/tools/Exif Tool/exiftool", timeout=180, shuffle_seed=None)
+                                    timeout=180, shuffle_seed=None)
         self.commands = []
 
     def execute(self, command, timeout):
         self.commands.append(command)
         if command[-1] == "-v":
             return subprocess.CompletedProcess(command, 0, "", "Lua 5.1.5\n")
-        if command[-1] == "-ver":
-            return subprocess.CompletedProcess(command, 0, "13.55\n", "")
         if "-p" in command:
             return subprocess.CompletedProcess(command, 0, "", "")
         return subprocess.CompletedProcess(command, 0, "2 fixture tests passed.\n", "")
@@ -67,22 +65,18 @@ class RunnerTest(unittest.TestCase):
             self.run_with(callback)
         self.assertFalse(any(c[1].endswith("_test.lua") for c in self.commands))
 
-    def test_native_requires_explicit_absolute_tool_path(self):
+    def test_native_needs_only_the_test_interpreter(self):
         self.args.suite = "native"
-        for tool in (None, "relative-exiftool"):
-            self.args.exiftool = tool
-            with patch.object(sys, "platform", "darwin"), self.assertRaisesRegex(ValueError, "absolute path"):
-                self.run_with()
+        with patch.object(sys, "platform", "darwin"):
+            self.assertEqual(self.run_with(), 0)
+        tests = [c for c in self.commands if c[1].endswith("_test.lua")]
+        self.assertEqual(len(tests), len(runner.SUITES["native"]))
+        self.assertTrue(all(len(c) == 2 and c[0] == self.args.lua for c in tests))
 
     def test_native_does_not_claim_windows_support(self):
         self.args.suite = "native"
         with patch.object(sys, "platform", "win32"), self.assertRaisesRegex(ValueError, "macOS"):
             self.run_with()
-
-    def test_invalid_native_tool_fails_preflight(self):
-        self.args.suite = "native"
-        with patch.object(sys, "platform", "darwin"), self.assertRaisesRegex(ValueError, "ExifTool version"):
-            self.run_with(lambda c, t: subprocess.CompletedProcess(c, 7, "", "bad tool"))
 
     def test_nonzero_exit_is_failure_even_with_success_text_and_remaining_files_run(self):
         def callback(c, t):
