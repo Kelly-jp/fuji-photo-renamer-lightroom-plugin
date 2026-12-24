@@ -14,8 +14,6 @@ Adobe Lightroom Classicで写真を書き出すときに、撮影日時、カメ
 
 macOS Apple Silicon・Windows x64共通の配布ZIP（`fuji-photo-renamer-lightroom-plugin-<version>.zip`）を利用できます。GitHubが自動生成する「Source code」のZIPとは異なります。
 
-配布ZIPに実行ファイルは含まれません。ExifToolなどの追加ツールをインストールする必要はありません。
-
 ## 主な機能
 
 - 9種類のトークンを組み合わせたファイル名の設定とプレビュー
@@ -33,8 +31,8 @@ Lightroom Classic専用です。クラウド版Lightroom、Intel Mac、動画、
 
 | 環境 | v0.12.0の検証状況 |
 | --- | --- |
-| macOS Apple Silicon | Lightroom Classic 16.1で実機確認。CI合格 |
-| Windows x64 | CIで共通ZIPの展開とLuaによる動作検証に合格。Lightroom Classic実機は未検証 |
+| macOS Apple Silicon | Lightroom Classic 16.1で実機確認。自動テスト合格 |
+| Windows x64 | 共通ZIPの展開・命名などの自動テスト合格。Lightroom Classic実機は未検証 |
 
 入力元のJPEG / RAF / DNGと関連XMPを読み取ります。形式ごとの対応範囲は[メタデータ取得仕様](docs/metadata-resolution.md)を参照してください。
 
@@ -54,9 +52,39 @@ Lightroom Classic専用です。クラウド版Lightroom、Intel Mac、動画、
 | 撮影日時と元名 | `{DateTime}_{Original}`（既定） |
 | 撮影日時、機種、FilmSim、元名 | `{DateTime}_{Camera}_{FilmSim}_{Original}` |
 
-拡張子は自動で付きます。フィルムシミュレーションは、書き出すJPEGに記録された既知の現像プロファイルを優先します。仮想コピーなどではプレビューと最終名が異なる場合があります。
+拡張子は自動で付きます。
 
 詳しい操作は[利用ガイド](docs/user-guide.md)、書式や対応トークンは[ファイル名トークン](docs/tokens.md)を参照してください。
+
+## 対応フィルムシミュレーション
+
+`{FilmSim}` には、富士フイルムのフィルムシミュレーション情報や、対応する既知の現像プロファイルから取得した名前を使用します。以下の21種類（フィルター違いを含む）に対応しています。
+
+| フィルムシミュレーション | ファイル名での表記 |
+| --- | --- |
+| PROVIA / スタンダード | `PROVIA` |
+| Velvia / ビビッド | `Velvia` |
+| ASTIA / ソフト | `ASTIA` |
+| PRO Neg. Hi | `PRO-Neg-Hi` |
+| PRO Neg. Std | `PRO-Neg-Std` |
+| CLASSIC CHROME | `CLASSIC-CHROME` |
+| CLASSIC Neg. | `CLASSIC-Neg` |
+| ETERNA / シネマ | `ETERNA` |
+| ETERNA ブリーチバイパス | `ETERNA-BLEACH-BYPASS` |
+| NOSTALGIC Neg. | `NOSTALGIC-Neg` |
+| REALA ACE | `REALA-ACE` |
+| FORTE CHROME | `FORTE-CHROME` |
+| ACROS | `ACROS` |
+| ACROS + Rフィルター | `ACROS+-R-FILTER` |
+| ACROS + Yeフィルター | `ACROS+-Ye-FILTER` |
+| ACROS + Gフィルター | `ACROS+-G-FILTER` |
+| モノクロ | `MONOCHROME` |
+| モノクロ + Rフィルター | `MONOCHROME+-R-FILTER` |
+| モノクロ + Yeフィルター | `MONOCHROME+-Ye-FILTER` |
+| モノクロ + Gフィルター | `MONOCHROME+-G-FILTER` |
+| セピア | `SEPIA` |
+
+フィルムシミュレーションを写真に適用する機能ではありません。書き出しJPEGに記録された既知の現像プロファイルを優先するため、仮想コピーなどではプレビューと最終名が異なる場合があります。関連ファイルを正常に読み取っても対応する値が得られない場合は、推測せず `{FilmSim}` を空欄にします。[取得元と対応範囲](docs/metadata-resolution.md#フィルムシミュレーションfilmsim)
 
 ## ドキュメント・開発
 
