@@ -24,23 +24,25 @@ local postProcessing = loadModule('infrastructure/ExportPostProcessing.lua', {
 })
 local tokens = loadModule('core/TokenResolver.lua', { normalizer = normalizer, metadataResolver = metadataResolver })
 local context = { fileUtils = LrFileUtils, pathUtils = LrPathUtils, tasks = LrTasks, pluginPath = _PLUGIN.path,
-    platform = WIN_ENV and 'windows' or MAC_ENV and 'macos' or nil }
+    xml = import 'LrXml', digest = (import 'LrMD5').digest }
 context.artifacts = loadModule('infrastructure/ExportArtifact.lua', {
     fileUtils = LrFileUtils, pathUtils = LrPathUtils, integrity = loadModule('core/JpegIntegrity.lua'),
 })
-local reader = loadModule('ExifToolLoader.lua', context)
+local reader = loadModule('MetadataLoader.lua', context)
 local metadataReader = loadModule('infrastructure/MetadataReader.lua', {
-    scanner = loadModule('infrastructure/MetadataSourceResolver.lua', context), reader = reader, resolver = metadataResolver,
+    scanner = loadModule('infrastructure/MetadataSourceResolver.lua', context), resolver = metadataResolver,
 })
 local exportDialog = loadModule('ui/ExportDialog.lua', {
     bind = LrView.bind, parser = parser, tokens = tokens, sanitizer = sanitizer,
     exclusions = exclusions, postProcessing = postProcessing,
     tasks = LrTasks, dialogs = LrDialogs,
-    readPreview = function(mode, path)
+    readPreview = function(mode, plan)
         local photo = LrApplication.activeCatalog():getTargetPhoto()
         if not photo then return nil, 'カタログで写真を選択してください。' end
         local original = photo:getRawMetadata('path')
-        local result, err = metadataReader.read(original, mode, path ~= '' and path or nil)
+        local result, err = metadataReader.read(original, {
+            photo = photo, plan = plan, mode = mode, reader = reader,
+        })
         if not result then return nil, err.code .. '：' .. err.message end
         return { metadata = result.metadata, original = LrPathUtils.removeExtension(LrPathUtils.leafName(original)),
             warnings = table.concat(result.warnings, '\n') }
@@ -50,7 +52,7 @@ local exportDialog = loadModule('ui/ExportDialog.lua', {
 context.collisions = loadModule('core/CollisionResolver.lua', { sanitizer = sanitizer })
 return loadModule('lightroom/ExportServiceProvider.lua', {
     dialogs = LrDialogs, fileUtils = LrFileUtils, pathUtils = LrPathUtils, tasks = LrTasks, logger = logger,
-    parser = parser, tokens = tokens, sanitizer = sanitizer, ui = exportDialog,
+    tokens = tokens, sanitizer = sanitizer, ui = exportDialog,
     exclusions = exclusions, postProcessing = postProcessing,
     reader = reader, metadataReader = metadataReader, artifacts = context.artifacts,
     fileSystem = loadModule('infrastructure/FileSystem.lua', context),

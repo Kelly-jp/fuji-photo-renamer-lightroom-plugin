@@ -1,6 +1,6 @@
 # fuji-photo-renamer-lightroom-plugin
 
-Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメラ・レンズ・フィルムシミュレーションなどを使ってファイル名を付けるプラグインです。ExifToolでXMP / RAW / JPGのメタデータを読み取り、指定したテンプレートから出力名を生成します。
+Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメラ・レンズ・フィルムシミュレーションなどを使ってファイル名を付けるプラグインです。指定したテンプレートに応じて、カタログや XMP / RAW / JPG の情報を使います。
 
 ## できること
 
@@ -13,6 +13,12 @@ Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメ�
 - 新しく書き出すJPEGだけを対象に、C2PA / Content Credentials（JUMBF）を削除するオプション（既定OFF）。
 
 元RAW・元JPG・XMPは変更しません。同名ファイルがある場合は`_001`、`_002`を付け、既存ファイルを上書きしません。
+
+## 取得元の選択
+
+メタデータ取得、ファイル名の生成、C2PA削除はLightroom SDKとLuaで処理します。固定文字と `{Original}` だけで命名する場合は、入力候補の保護に必要な探索だけを行います。
+
+「撮影日時・カメラメーカー・機種・レンズ名にカタログの値を使う」をONにすると、`{Date}`、`{Time}`、`{DateTime}`、`{CameraMaker}`、`{Camera}`、`{Lens}` の取得元を切り替えられます。記録時刻やレンズ名が変わる場合があるため、既定と旧プリセットはOFFです。取得元は設定欄の下部に表示します。
 
 ## ファイル名の例
 
@@ -36,7 +42,7 @@ Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメ�
 - macOS Apple Silicon / Windows x64（Intel Macは対象外）
 - JPEG書き出し
 
-現在は開発検証版です。Windows実機での動作確認は未実施です。macOSの同梱ランタイムはad-hoc署名付きですが、Developer ID署名・Appleの公証はなく、Gatekeeperの個別許可が必要になる場合があります。[配布・環境ごとの検証状況](docs/phase12-packaging.md)
+0.12.0はmacOS Apple SiliconのLightroom Classic 16.1で実機検証を行いました。Windows x64のLightroom実機確認は保留です。[対応形式と検証結果](docs/sdk-lua-migration.md)
 
 ## インストールと使い方
 
@@ -45,7 +51,7 @@ Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメ�
 3. 写真の書き出し画面で「Fuji Photo Renamer」を選びます。
 4. テンプレートと「書き出し場所」を設定し、必要に応じてプレビュー・メーカー省略・透かし・後処理を設定して書き出します。
 
-配布ZIPにはExifToolと実行に必要なランタイムを同梱します。利用者によるExifTool / Perlの追加インストールは不要です。書き出し設定のExifToolパスは空欄にしてください。
+配布ZIPに実行ファイルは含まれません。旧版から更新する場合は新しいフォルダーへ解凍して登録します。旧プリセットに保存されたExifToolパスは無視します。
 
 除外文字列は「除外文字列を編集…」から1行に1件ずつ入力し、「編集を完了」を押します。改行はMacでは **Option＋Return**、Windowsでは **Ctrl＋J** です（Windowsは実機未確認）。設定は書き出しプリセットへ保存できます。
 
@@ -53,34 +59,17 @@ Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメ�
 
 ## ビルド方法
 
-リポジトリのルートで実行します。Luaソースのコンパイルは不要で、ExifToolとランタイムを準備して配布ZIPを作成します。
-
-必要な開発ツールはNode.js 20以上とPython 3.9以上です。macOS版のビルドにはApple Silicon MacとApple Command Line Toolsも必要です。追加のnpm / Pythonパッケージは使いません。
+Node.js 20以上とPython 3.9以上を用意し、リポジトリのルートで実行します。
 
 ```sh
-# macOS版
-node scripts/prepare-exiftool.mjs --platform macos --jobs 4
-node scripts/package.mjs --platform macos
-
-# Windows版（macOS上でも生成可能）
-node scripts/prepare-exiftool.mjs --platform windows
-node scripts/package.mjs --platform windows
+node scripts/package.mjs --platform all
 ```
 
-両OSをまとめる場合は`--platform all`を指定します。macOS版の生成を含むため、Apple Silicon Macで実行してください。
-
-`dist/`に次の形式のZIPと`.sha256`ファイルを生成します。バージョンは`Info.lua`から読み取ります。同名のZIPは上書きしません。
-
-```text
-fuji-photo-renamer-lightroom-plugin-<version>-macos.zip
-fuji-photo-renamer-lightroom-plugin-<version>-windows.zip
-```
-
-依存のバージョン・取得元・SHA-256は`scripts/exiftool-lock.json`で固定しています。準備済みキャッシュだけを使う場合は準備コマンドに`--offline`を追加します。[同梱とパッケージの詳細](docs/packaging.md)
+`--platform macos` または `--platform windows` で一方を指定できます。ビルドはネットワーク接続やネイティブコンパイラーを使いません。既定の出力先は `dist/` です。別の場所には `--output <directory>` を指定します。同名のZIPやSHA-256ファイルは置き換えません。[配布物の構成と検査](docs/packaging.md)
 
 ## GitHub Release
 
-`Info.lua`と`CHANGELOG.md`の版をそろえてmainへマージし、`v0.10.5`のようなタグをpushすると、GitHub Actionsがテスト・OS別ZIP生成・Windows同梱ExifToolの確認を行い、4つの配布ファイルを添付したRelease下書きを作成します。自動公開はしません。[準備・公開・失敗時の手順](docs/releases.md)
+`Info.lua`と`CHANGELOG.md`の版をそろえてmainへマージし、`v0.10.5`のようなタグをpushすると、GitHub Actionsがテスト・OS別ZIP生成・Windows x64での解凍済みLuaの動作確認を行い、4つの配布ファイルを添付したRelease下書きを作成します。自動公開はしません。[準備・公開・失敗時の手順](docs/releases.md)
 
 ## テスト
 
@@ -94,10 +83,10 @@ python3 tests/archive_test.py
 python3 tests/run_tests_test.py
 ```
 
-macOSで実ExifTool連携を含む全Luaテストを実行する場合:
+macOSで実ファイル読み書きを含む全Luaテストを実行します。
 
 ```sh
-python3 scripts/run-tests.py --exiftool /absolute/path/to/exiftool
+python3 scripts/run-tests.py
 ```
 
 LuaがPATH上にない場合は`--lua /absolute/path/to/lua --luac /absolute/path/to/luac`を指定します。SDK境界テストはLightroom実機での動作確認とは異なります。[開発・テストの詳しい手順](docs/development.md)
@@ -105,7 +94,7 @@ LuaがPATH上にない場合は`--lua /absolute/path/to/lua --luac /absolute/pat
 ## リポジトリ構成とドキュメント
 
 - `src/FujiPhotoRenamer.lrplugin/`: Lua / Lightroom Classic SDKによるプラグイン本体
-- `scripts/`: 依存の準備、ZIP生成、テスト実行
+- `scripts/`: ZIP生成、配布検証、テスト実行
 - `tests/`・`fixtures/`: 単体・結合テストと検証用素材
 - `docs/`: 要件、設計、開発手順、技術検証の記録
 
@@ -113,4 +102,4 @@ LuaがPATH上にない場合は`--lua /absolute/path/to/lua --luac /absolute/pat
 
 ## ライセンス
 
-本プロジェクトは[MIT License](LICENSE)です。同梱するExifTool・Perlなどの第三者ソフトウェアには、それぞれのライセンスが適用されます。配布ZIPにライセンスと`THIRD_PARTY_NOTICES.md`を含めます。
+本プロジェクトはMIT Licenseで配布します。ZIPにライセンス本文を含めます。[MIT License](LICENSE)

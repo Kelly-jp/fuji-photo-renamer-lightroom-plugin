@@ -1,91 +1,104 @@
-"""Portable integrity tests; actual Windows execution is a separate CI job."""
+"""Portable tests for the package checker. Native Windows execution is a separate job."""
 import hashlib
-import importlib.util
 import json
 from pathlib import Path
+import shutil
+import subprocess
 import sys
 import tempfile
 import unittest
 from unittest.mock import patch
-import subprocess
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT / 'scripts'))
-spec = importlib.util.spec_from_file_location('windows_release', ROOT / 'scripts/verify-windows-release.py')
-windows_release = importlib.util.module_from_spec(spec)
-spec.loader.exec_module(windows_release)
+sys.path.insert(0, str(ROOT / "scripts"))
+from verify_package import SOURCE, exercise, sha, verify_files
 
 
 class IntegrityTest(unittest.TestCase):
     def setUp(self):
         self.work = tempfile.TemporaryDirectory()
         self.addCleanup(self.work.cleanup)
-        self.plugin = Path(self.work.name)
-        (self.plugin / 'payload').write_bytes(b'original')
-        self.manifest = {'platform': 'windows', 'arch': 'x64', 'files': [
-            {'path': 'payload', 'sha256': hashlib.sha256(b'original').hexdigest()}]}
+        self.folder = Path(self.work.name)
+        self.plugin = self.folder / "FujiPhotoRenamer.lrplugin"
+        files = []
+        for p in [*SOURCE.rglob("*.lua"), ROOT / "LICENSE"]:
+            key = p.relative_to(SOURCE).as_posix() if p.parent != ROOT else p.name
+            dest = self.plugin / key
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(p, dest)
+            files.append({"path": key, "sha256": sha(p), "executable": False})
+        (self.plugin / "INSTALL.md").write_bytes(b"docs")
+        files.append({"path": "INSTALL.md", "sha256": hashlib.sha256(b"docs").hexdigest(), "executable": False})
+        import re
+        info = (SOURCE / "Info.lua").read_text(encoding="utf-8")
+        numbers = re.findall(r"(?:major|minor|revision|build)\s*=\s*(\d+)", info)
+        self.manifest = {"schemaVersion": 2, "platform": "windows", "arch": "x64",
+                         "version": ".".join(numbers[:3]), "build": int(numbers[3]), "files": files}
         self.save_manifest()
 
     def save_manifest(self):
-        (self.plugin / 'PACKAGE_MANIFEST.json').write_text(json.dumps(self.manifest), encoding='utf-8')
+        (self.plugin / "PACKAGE_MANIFEST.json").write_text(json.dumps(self.manifest), encoding="utf-8")
 
     def test_accepts_exact_windows_payload(self):
-        windows_release.verify_files(self.plugin)
+        verify_files(self.plugin, "windows")
 
     def test_rejects_changed_file(self):
-        (self.plugin / 'payload').write_bytes(b'changed')
-        with self.assertRaisesRegex(ValueError, 'manifest'):
-            windows_release.verify_files(self.plugin)
+        (self.plugin / "Info.lua").write_bytes(b"changed")
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            verify_files(self.plugin, "windows")
 
     def test_rejects_missing_file(self):
-        (self.plugin / 'payload').unlink()
-        with self.assertRaisesRegex(ValueError, 'manifest'):
-            windows_release.verify_files(self.plugin)
+        (self.plugin / "MetadataLoader.lua").unlink()
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            verify_files(self.plugin, "windows")
 
-    def test_rejects_extra_file(self):
-        (self.plugin / 'unexpected').write_bytes(b'extra')
-        with self.assertRaisesRegex(ValueError, 'manifest'):
-            windows_release.verify_files(self.plugin)
+    def test_rejects_extra_file_even_when_its_hash_is_in_the_manifest(self):
+        (self.plugin / "unexpected").write_bytes(b"extra")
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            verify_files(self.plugin, "windows")
+        self.manifest["files"].append({"path": "unexpected", "sha256": sha(self.plugin / "unexpected"), "executable": False})
+        self.save_manifest()
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            verify_files(self.plugin, "windows")
 
-    def test_rejects_wrong_platform_or_architecture(self):
-        for field, value in [('platform', 'macos'), ('arch', 'arm64')]:
+    def test_rejects_replacement_lua_even_with_an_updated_hash(self):
+        first = self.manifest["files"][0]
+        (self.plugin / first["path"]).write_bytes(b"return {}")
+        first["sha256"] = sha(self.plugin / first["path"])
+        self.save_manifest()
+        with self.assertRaisesRegex(ValueError, "source"):
+            verify_files(self.plugin, "windows")
+
+    def test_rejects_wrong_platform_architecture_or_build(self):
+        for field, value in [("platform", "macos"), ("arch", "arm64"), ("build", -1), ("version", "1.1.1")]:
             original = self.manifest[field]
             self.manifest[field] = value
             self.save_manifest()
-            with self.assertRaisesRegex(ValueError, 'Windows x64'):
-                windows_release.verify_files(self.plugin)
+            with self.assertRaisesRegex(ValueError, "manifest"):
+                verify_files(self.plugin, "windows")
             self.manifest[field] = original
 
+    def test_rejects_executable_and_duplicate_entries(self):
+        files = self.manifest["files"]
+        files[0]["executable"] = True
+        self.save_manifest()
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            verify_files(self.plugin, "windows")
+        files[0]["executable"] = False
+        files.append(files[0])
+        self.save_manifest()
+        with self.assertRaisesRegex(ValueError, "manifest"):
+            verify_files(self.plugin, "windows")
 
-class ProcessTest(unittest.TestCase):
-    def test_failure_includes_runner_stderr(self):
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory) / 'work'
-
-            def execute(*args, **kwargs):
-                (work / 'exit-code.txt').write_text('1', encoding='utf-8')
-                (work / 'stderr.txt').write_text('missing runtime detail', encoding='utf-8')
-                return subprocess.CompletedProcess([], 1, '', '')
-
-            with patch.object(windows_release.subprocess, 'run', side_effect=execute):
-                with self.assertRaisesRegex(RuntimeError, 'missing runtime detail'):
-                    windows_release.run_runner(Path(directory), Path('tool.exe'), work, ['-ver'], {'SYSTEMROOT': '/windows'})
-
-    def test_success_preserves_utf8_argument_file_and_reads_status(self):
-        with tempfile.TemporaryDirectory() as directory:
-            work = Path(directory) / 'work'
-
-            def execute(*args, **kwargs):
-                (work / 'exit-code.txt').write_text('0', encoding='utf-8')
-                (work / 'stdout.json').write_text('13.59\n', encoding='utf-8')
-                return subprocess.CompletedProcess([], 0, '', '')
-
-            with patch.object(windows_release.subprocess, 'run', side_effect=execute):
-                output = windows_release.run_runner(Path(directory), Path('folder with spaces/tool.exe'), work,
-                                                    ['-j', '写真.jpg'], {'SYSTEMROOT': '/windows'})
-            self.assertEqual(output, '13.59')
-            self.assertEqual((work / 'arguments.txt').read_text(encoding='utf-8'), '-j\n写真.jpg\n')
+    def test_reports_failure_or_missing_success_line(self):
+        for status in (0, 3):
+            dom = subprocess.CompletedProcess([], 0, b"unused", b"")
+            lua = subprocess.CompletedProcess([], status, "", "smoke diagnostic")
+            with patch("verify_package.subprocess.run", side_effect=[dom, lua]) as mock:
+                with self.assertRaisesRegex(RuntimeError, "smoke diagnostic"):
+                    exercise(self.plugin, self.folder / "lua.exe", self.folder / str(status))
+                self.assertEqual(mock.call_args.kwargs["env"]["PATH"], "")
 
 
-if __name__ == '__main__':
+if __name__ == "__main__":
     unittest.main()

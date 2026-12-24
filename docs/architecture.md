@@ -8,7 +8,7 @@ KISS、YAGNI、DRY を優先し、小さな Lua モジュールと明示的な�
 ui/ExportDialog ───────────────> core（プレビュー）
 lightroom/ExportServiceProvider > core（命名・解決）
 lightroom/ExportServiceProvider > infrastructure（取得・保存）
-infrastructure ───────────────> core / SDK / ExifTool / OS
+infrastructure ───────────────> core / SDK / Lua IO
 core ─────────────────────────> 純粋な Lua データのみ
 ```
 
@@ -24,27 +24,23 @@ core は Lightroom のオブジェクト、プロセス、実ファイルパス�
 | core / MetadataResolver | XMP → RAW → JPG の項目別採用 | 各入力の項目テーブル → 解決値・採用元・欠落一覧 |
 | core / FilenameSanitizer | OS 共通の禁止名・文字・長さ規則 | 候補名・制約 → 安全な名前またはエラー |
 | core / CollisionResolver | 衝突候補名を決定 | 安全な名前・既知使用名・試行番号 → 次の名前 |
-| infrastructure / ExifTool | 同梱ツールの読取・限定した JUMBF 削除、JSON 解釈とタグ対応 | 確定済み読取パスまたは所有済み出力 → 項目・結果・診断 |
+| infrastructure / FileMetadata / TiffReader / JpegMetadata / XmpReader | JPEG・RAF・DNG・XMPの対象タグを読み取る | 読取パス → タグ・診断 |
+| core / MetadataTags | 取得したタグを命名用の項目とFilmSim IDに変換 | タグ → 項目・採用元 |
+| infrastructure / ExportArtifact | SDK生成物の所有確認とJUMBF除去用の作業コピー | 書き出し結果 → 検証済みの作業コピー |
 | infrastructure / MetadataSourceResolver | 元画像に対応する XMP / RAW / JPG の探索 | 元パス・探索設定 → 候補パス・曖昧性 |
 | infrastructure / FileSystem | 実体同一性、所有ファイル、作業コピー、非上書き保存、清掃 | パス・セッション所有記録 → 結果 |
-| infrastructure / Platform | OS 判定、同梱ツールの絶対パス、引数処理、プロセス制限 | 環境 → 実行設定 |
 | ui / ExportDialog | 設定入力、検証表示、プレビュー、処理状態 | ユーザー入力 → 設定 |
 | lightroom / ExportServiceProvider | SDK 登録、レンダリング待ち、処理順序、成功・失敗通知 | SDK 書き出しコンテキスト → セッション結果 |
 
-タグの名前を理解するのは ExifTool 境界です。core へは `cameraMaker`、`lensMaker`、`captureDateTime` などの項目を渡し、値に sourceKind・sourcePath・tag を付けて採用元を追跡します。メタデータに ExifTool のエラーを紛れ込ませません。
+タグ名・採用元は `MetadataTags` と `MetadataResolver` で保持する。XMPのXML解析はSDKのLrXmlを使い、バイナリの範囲・TIFFディレクトリとJPEGマーカーはLuaで検証する。
 
-## 書き出しフロー（検証前の設計）
+## 書き出しフロー
 
-1. 設定、出力先、トークン構文、同梱ツールの起動可否を検証する。
-2. SDK から元画像のパスを読み取り、安全な読取元として確定する。
-3. 入力候補を探索し、ExifTool で読み取り、項目別に解決する。
-4. レンダリング完了を待ち、今回生成された一時出力の由来を記録する。
-5. 一時出力から専用作業領域にコピーし、テンプレート展開・整形を行う。
-6. 削除 ON なら、その作業コピーだけから JUMBF を削除し結果を検証する。
-7. 出力候補を決め、既存ファイルを置換しない方法で保存する。保存時の衝突は候補を再生成する。
-8. 確定結果を SDK へ通知し、所有する不要作業ファイルだけを清掃する。
-
-SDK が任意保存先・一時出力・成功通知をどう提供するか、手順 4 と 7 の保証は [技術検証 1](testing.md#技術検証項目) で確定します。事前の存在確認だけでは上書き防止になりません。安全な確定保存を保証できなければ書き出しを失敗にします。
+1. 設定とテンプレートを検証し、取得が必要な項目を決める。
+2. SDKのレンダリング完了を待ち、元画像と今回の出力を照合する。
+3. 関連入力を探索し、必要に応じてファイルまたはカタログから情報を取得する。FilmSimに限り、今回の出力JPEGの既知の現像プロファイルを優先する。
+4. テンプレートを展開して整形する。削除ONでは、所有する生成JPEGのJUMBFを除いた作業コピーを新規作成し、対象外のバイト列とJUMBFの残存を検証する。
+5. 既存ファイルとの衝突を避けて、SDKの非上書き移動で保存する。保存済みパスだけを後処理に渡す。キャンセル・失敗時は所有を確認できる作業ファイルだけを清掃する。
 
 ## プレビューと失敗処理
 
@@ -52,30 +48,9 @@ SDK が任意保存先・一時出力・成功通知をどう提供するか、�
 
 Missing（項目欠落）と ReadError（読取失敗）を区別します。読み取り失敗を欠落として隠しません。削除 ON で削除失敗なら完成ファイルを公開しません。キャンセルでは新規処理を止め、既に確定した出力は残し、未確定の所有作業ファイルを清掃します。失敗は写真単位で記録し、全体成功と誤表示しません。
 
-## 推奨ファイル配置
+## 開発履歴
 
-以下は製品版に向けた配置です。Phase 1 では `Info.lua` とルートの `ExportServiceProvider.lua` のみを実装し、Phase 2 で `infrastructure/ExifTool.lua` と診断メニュー・OS runner・JSON ライブラリを追加しました。Phase 3 の探索モジュールと Phase 4 の MetadataResolver も追加しました。Phase 5 の ManufacturerNormalizer、Phase 6 の TemplateParser / TokenResolver も追加しました。Phase 7 の FilenameSanitizer / CollisionResolver も追加しました。配布用バイナリは未実装です。
-
-```text
-src/FujiPhotoRenamer.lrplugin/
-├── Info.lua                         # SDK 確認後に登録情報を定義
-├── core/
-│   ├── TemplateParser.lua
-│   ├── TokenResolver.lua
-│   ├── ManufacturerNormalizer.lua
-│   ├── MetadataResolver.lua
-│   ├── FilenameSanitizer.lua
-│   └── CollisionResolver.lua
-├── infrastructure/
-│   ├── ExifTool.lua
-│   ├── MetadataSourceResolver.lua
-│   ├── FileSystem.lua
-│   └── Platform.lua
-├── ui/ExportDialog.lua
-└── lightroom/ExportServiceProvider.lua
-```
-
-配布時のみ追加する `vendor/` と第三者ライセンスは [配布設計](packaging.md) を参照してください。モジュールごとにクラス階層やインターフェースファイルを作る必要はありません。
+以下は各Phaseの実装時点の記録。最新の取得元・制限は移行記録を参照。[SDKとLuaへの移行](sdk-lua-migration.md)
 
 ## Phase 1 の実装上の限定
 

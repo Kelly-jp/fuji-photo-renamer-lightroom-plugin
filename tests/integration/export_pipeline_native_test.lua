@@ -1,9 +1,9 @@
--- Actual ExifTool and file reads/writes through a test SDK adapter, not Lightroom rendering.
+-- Real file reads/writes through a test SDK adapter, not Lightroom rendering.
 package.path = './?.lua;' .. package.path
 local pipe = assert(io.popen('pwd')); local root = pipe:read('*l'); assert(pipe:close())
-local pluginPath = arg[2] or root .. '/src/FujiPhotoRenamer.lrplugin'
+local pluginPath = arg[1] or root .. '/src/FujiPhotoRenamer.lrplugin'
 local sdk = require('tests.support.lightroom_native').install(pluginPath)
-local executable = assert(arg[1], 'Pass an explicit ExifTool path')
+sdk.LrTasks.execute = function() error('Unexpected external process') end
 local work = os.tmpname(); assert(os.remove(work)); assert(sdk.LrFileUtils.createAllDirectories(work))
 local function read(path) local f = assert(io.open(path, 'rb')); local data = f:read('*a'); f:close(); return data end
 local function write(path, data) local f = assert(io.open(path, 'wb')); assert(f:write(data)); assert(f:close()) end
@@ -38,14 +38,25 @@ local selectedPhoto
 sdk.LrApplication = { activeCatalog = function() return { getTargetPhoto = function() return selectedPhoto end } end }
 sdk.LrTasks.startAsyncTask = function(callback) callback() end
 _G.import = function(name) return assert(sdk[name], name) end
-local provider = assert(loadfile(context.pluginPath .. '/ExportServiceProvider.lua'))()
+local providerChunk = assert(loadfile(context.pluginPath .. '/ExportServiceProvider.lua'))
+setfenv(providerChunk, setmetatable({ loadfile = function(path)
+    if path:match('/ExifToolLoader%.lua$') or path:match('/dkjson%.lua$') then
+        error('Unexpected external dependency: ' .. path)
+    end
+    return loadfile(path)
+end }, { __index = _G }))
+local provider = providerChunk()
 local count = 0
 local originalPath = work .. '/sample.jpg'
 local function test(name, callback) callback(); count = count + 1; print('PASS ' .. name) end
-local function export(template, directPath, removeC2pa, renderedData, excludedStrings, postProcessing)
-    local settings = { fprExifToolPath = arg[2] and '' or executable, fprTemplate = template, fprRemoveC2pa = removeC2pa or false,
+local function export(template, directPath, removeC2pa, renderedData, excludedStrings, postProcessing, catalogPhoto)
+    local settings = { fprExifToolPath = work .. '/obsolete-tool', fprTemplate = template, fprRemoveC2pa = removeC2pa or false,
         fprExcludedStrings = excludedStrings or '', fprPostProcessing = postProcessing or 'none',
         LR_export_destinationType = 'specificFolder', LR_export_destinationPathPrefix = work .. '/output' }
+    if catalogPhoto then
+        settings.fprUseCatalogMetadata = true
+        settings.fprExifToolPath = work .. '/absent-tool'
+    end
     local renderedPath = directPath or work .. '/render.jpg'
     assert(not sdk.LrFileUtils.exists(renderedPath), 'Refusing to overwrite an existing test file')
     write(renderedPath, renderedData or jpeg)
@@ -53,22 +64,20 @@ local function export(template, directPath, removeC2pa, renderedData, excludedSt
     local failures, emitted = {}, false
     local progress = { isCanceled = function() return false end, cancel = function() error('Unexpected cancel') end }
     provider.processRenderedPhotos({}, {
-        propertyTable = settings, configureProgress = function() return progress end,
+        propertyTable = settings, exportSession = { countRenditions = function() return 1 end },
+        configureProgress = function(_, args) assert(args.title == '1個のファイルを書き出し中'); return progress end,
         renditions = function() return function()
             if emitted then return end; emitted = true
-            return 1, { type = function() return 'LrExportRendition' end, destinationPath = renderedPath, photo = { getRawMetadata = function(_, key) assert(key == 'path'); return originalPath end },
+            return 1, { type = function() return 'LrExportRendition' end, destinationPath = renderedPath, photo = catalogPhoto or { getRawMetadata = function(_, key) assert(key == 'path'); return originalPath end },
                 waitForRender = function() return true, renderedPath end,
                 uploadFailed = function(_, message) failures[#failures + 1] = message end }
         end end,
     })
     assert(#failures == 0, table.concat(failures, '\n'))
 end
-test('loads the registered entry and previews selected metadata through actual ExifTool', function()
-    local props = assert(loadfile('tests/support/observable_properties.lua'))() {
-        fprTemplate = '{FilmSim}_{Original}', fprExifToolPath = arg[2] and '' or executable,
-    }
+local function preview(props, photo)
     provider.startDialog(props)
-    selectedPhoto = { getRawMetadata = function(_, key) assert(key == 'path'); return work .. '/sample.jpg' end }
+    selectedPhoto = photo
     local factory = {}
     for _, name in ipairs { 'static_text', 'edit_field', 'push_button', 'row', 'popup_menu', 'checkbox' } do
         factory[name] = function(_, specification) return specification end
@@ -77,14 +86,56 @@ test('loads the registered entry and previews selected metadata through actual E
     for _, control in ipairs(provider.sectionsForTopOfDialog(factory, props)[1]) do
         if control.title == '選択中の写真でプレビューを更新' then control.action(); invoked = true end
     end
-    assert(invoked and props.fprPreview == 'CLASSIC-Neg_sample.jpg')
+    assert(invoked and props.fprPreviewSource:find('sample', 1, true), props.fprPreviewStatus)
     provider.endDialog(props); selectedPhoto = nil
+    return props.fprPreview
+end
+test('previews and saves without loading the tool or dkjson', function()
+    local photo = {
+        getRawMetadata = function(_, key)
+            if key == 'path' then return originalPath end
+            assert(key == 'dateTimeOriginalISO8601'); return '2026-12-24T00:02:03+09:00'
+        end,
+        getFormattedMetadata = function(_, key) assert(key == 'cameraModel'); return 'X-T6' end,
+    }
+    local template = '{DateTime}_{Camera}_{Original}'
+    local props = assert(loadfile('tests/support/observable_properties.lua'))() {
+        fprTemplate = template, fprUseCatalogMetadata = true, fprExifToolPath = work .. '/absent-tool',
+    }
+    local name = preview(props, photo)
+    assert(name == '20261224_000203_X-T6_sample.jpg')
+    export(template, nil, false, nil, nil, nil, photo)
+    assert(copied[#copied] == work .. '/output/' .. name and read(copied[#copied]) == jpeg)
+    export('plain_{Original}')
+    assert(copied[#copied] == work .. '/output/plain_sample.jpg')
+end)
+test('loads the registered entry and previews selected metadata through Lua', function()
+    local props = assert(loadfile('tests/support/observable_properties.lua'))() {
+        fprTemplate = '{FilmSim}_{Original}', fprExifToolPath = work .. '/obsolete-tool',
+    }
+    local photo = { getRawMetadata = function(_, key) assert(key == 'path'); return originalPath end }
+    assert(preview(props, photo) == 'CLASSIC-Neg_sample.jpg')
 end)
 test('reads actual XMP JPEG and exports the merged edited FilmSim', function()
     local before = #copied
     export('{DateTime}_{CameraMaker}_{FilmSim}_{Original}')
     assert(copied[before + 1] == work .. '/output/20261008_123456_FUJIFILM_CLASSIC-Neg_sample.jpg')
     assert(read(copied[before + 1]) == jpeg)
+end)
+test('uses the actual edited output profile with C2PA enabled for a virtual copy', function()
+    local f = assert(loadfile('tests/support/metadata_fixture.lua'))()
+    local data = f.jpeg(jpeg, f.standard(f.xmp('c:CameraProfile="Camera ETERNA/Cinema"')))
+    local input = work .. '/virtual.raf'
+    local xml = work .. '/virtual.xmp'
+    local raw = f.raf(f.jpeg(jpeg, f.app1('Exif\0\0' .. f.tiff { film = 0x400 })))
+    local sidecar = f.xmp('c:CameraProfile="Camera PROVIA/Standard" c:LookName="Camera FORTE CHROME"')
+    write(input, raw); write(xml, sidecar); originalPath = input
+    export('{FilmSim}_{Original}', nil, true, jumbfFixture.add(data, true))
+    assert(read(work .. '/output/ETERNA_virtual.jpg') == data)
+    export('{FilmSim}_{Original}', nil, false, jpeg)
+    assert(read(work .. '/output/FORTE-CHROME_virtual.jpg') == jpeg)
+    assert(read(input) == raw and read(xml) == sidecar)
+    originalPath = work .. '/sample.jpg'; assert(os.remove(input)); assert(os.remove(xml))
 end)
 test('keeps an existing output and writes a numbered collision copy', function()
     -- Create this case's existing output here; do not depend on a previous test's save.

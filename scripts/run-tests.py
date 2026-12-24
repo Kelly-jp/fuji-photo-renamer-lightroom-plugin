@@ -11,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 SUITES = {
     "core": [
         "filename_safety_test", "jpeg_integrity_test", "manufacturer_normalizer_test",
-        "metadata_resolver_test", "template_engine_test", "filename_exclusions_test",
+        "metadata_resolver_test", "metadata_tags_test", "template_engine_test", "filename_exclusions_test",
     ],
     "sdk": [
         "export_artifact_test", "export_dialog_test", "export_pipeline_test",
@@ -19,7 +19,7 @@ SUITES = {
         "phase1_provider_test", "export_post_processing_test",
     ],
     "native": [
-        "c2pa_native_test", "exiftool_read_test", "export_pipeline_native_test",
+        "c2pa_native_test", "file_metadata_native_test", "export_pipeline_native_test",
         "metadata_resolver_native_test", "metadata_source_resolver_native_test",
     ],
 }
@@ -40,11 +40,6 @@ def run(args):
     if "native" in groups:
         if sys.platform != "darwin":
             raise ValueError("Native tests currently require macOS; SDK doubles are separate.")
-        if not args.exiftool or not Path(args.exiftool).is_absolute():
-            raise ValueError("Native tests require --exiftool with an explicit absolute path.")
-        tool = execute([args.exiftool, "-config", "", "-ver"], args.timeout)
-        require_success(tool, "ExifTool version check")
-        print("ExifTool: " + tool.stdout.strip(), flush=True)
     version = execute([args.lua, "-v"], args.timeout)
     require_success(version, "Lua version check")
     if not re.search(r"\bLua 5\.1(?:\.|\s)", version.stdout + version.stderr):
@@ -69,8 +64,6 @@ def run(args):
     failures, total = [], 0
     for group, path in tests:
         command = [args.lua, path]
-        if group == "native" and not path.endswith("metadata_source_resolver_native_test.lua"):
-            command.append(args.exiftool)
         try:
             result = execute(command, args.timeout)
             summaries = re.findall(r"^(\d+) [^\n]*tests passed[^\n]*$", result.stdout, re.MULTILINE)
@@ -94,7 +87,6 @@ def main():
     parser.add_argument("--lua", default="lua", help="Lua 5.1 executable name or path")
     parser.add_argument("--luac", default="luac", help="Lua 5.1 compiler name or path")
     parser.add_argument("--suite", choices=["all", *SUITES], default="all")
-    parser.add_argument("--exiftool", help="Explicit absolute path; required for native/all")
     parser.add_argument("--shuffle-seed", type=int, help="Reproducible test-file order")
     parser.add_argument("--timeout", type=int, default=180, help="Per-process limit in seconds")
     args = parser.parse_args()

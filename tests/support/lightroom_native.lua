@@ -8,6 +8,7 @@ local function exists(path)
 end
 
 function Adapter.install(pluginPath)
+    local xml = assert(loadfile('tests/support/xml_dom.lua'))()
     local pluginModules = {}
     _G.require = function(name)
         assert(type(name) == 'string' and (name:match('^[%a_][%w_]*$')
@@ -21,6 +22,7 @@ function Adapter.install(pluginPath)
         return pluginModules[filename]
     end
     local namespaces = {
+        LrXml = xml, LrMD5 = xml,
         LrLogger = function() return { enable = function() end, warn = function() end } end,
         LrShell = {}, -- Post-processing stays disabled in native tests unless explicitly doubled.
         LrPathUtils = {
@@ -66,7 +68,7 @@ function Adapter.install(pluginPath)
                 return { fileSize = size }
             end,
             delete = function(path)
-                assert(path:match('^/tmp/fuji%-exiftool%-'), 'Refusing to delete outside owned test work paths')
+                assert(path:match('^/tmp/fuji%-jumbf%-%d+%-%d+%-%d+%.jpg$'), 'Refusing to delete outside owned test work paths')
                 return os.remove(path)
             end,
             isEmptyDirectory = function(path)

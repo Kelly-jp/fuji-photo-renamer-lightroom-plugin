@@ -4,6 +4,7 @@
 
 ## 開発ガイド
 
+- [Lightroom SDKとLuaへの段階移行](sdk-lua-migration.md)
 - [開発環境・テスト実行・リポジトリ構成](development.md)
 - [GitHub Releaseの準備・自動ビルド・公開](releases.md)
 - [READMEから移した段階別の開発・検証経緯](development-history.md)

@@ -72,6 +72,7 @@ for _, choice in ipairs { 'ok', 'cancel' } do
         local previousImport, previousRequire = import, require
         local panels, messages = 0, {}
         local namespaces = {
+            LrXml = sdk.LrXml, LrMD5 = sdk.LrMD5,
             LrFileUtils = sdk.LrFileUtils, LrPathUtils = sdk.LrPathUtils,
             LrTasks = { pcall = pcall, startAsyncTask = function(callback) callback() end,
                 execute = function() error('Exploration must not execute ExifTool') end },

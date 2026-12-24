@@ -13,6 +13,26 @@ local function harness()
     local chunk = assert(loadfile('src/FujiPhotoRenamer.lrplugin/infrastructure/ExportArtifact.lua'))
     -- Reads are bounded in the production module. Test data stays entirely in this table.
     local environment = setmetatable({ io = { open = function(path, mode)
+        if mode == 'wbx' then
+            assert(path:match('^/work/fuji%-jumbf%-%d+%-%d+%-%d+%.jpg$'))
+            h.output = path
+            if h.race then h.data[path] = 'existing' end
+            if h.data[path] then return nil, 'Already exists' end
+            h.data[path] = ''
+            return {
+                write = function(_, data)
+                    if h.writeException then error('disk error') end
+                    if h.writeError then h.data[path] = 'partial'; return nil, 'disk full' end
+                    h.data[path] = h.replace or data
+                    return true
+                end,
+                close = function()
+                    h.closed = true
+                    if h.closeError then return nil, 'close failed' end
+                    return true
+                end,
+            }
+        end
         equal(mode, 'rb')
         if h.unreadable == path then return nil, 'Permission denied' end
         local data = h.data[path]
@@ -22,7 +42,11 @@ local function harness()
     setfenv(chunk, environment)
     h.store = chunk { integrity = integrity, fileUtils = {
         resolveAllAliases = function(path) return h.aliases[path] or path end,
-        exists = function(path) return h.data[path] and 'file' or false end,
+        exists = function(path)
+            if path == '/work' or h.directory == path then return 'directory' end
+            if h.collisions and path:match('^/work/fuji') then return 'file' end
+            return h.data[path] and 'file' or false
+        end,
         fileAttributes = function(path) return { fileSize = h.sizes[path] or #h.data[path] } end,
         delete = function(path)
             h.deleted[#h.deleted + 1] = path
@@ -30,6 +54,7 @@ local function harness()
             h.data[path] = nil; return true
         end,
     }, pathUtils = {
+        getStandardFilePath = function(key) equal(key, 'temp'); return '/work' end,
         standardizePath = function(path) return path end,
         child = function(path, name) return path .. '/' .. name end,
         extension = function(path) return path:match('%.([^.]+)$') or '' end,
@@ -42,7 +67,7 @@ local function harness()
     end
     h.stage = function()
         local cap = assert(h.capture())
-        local path = assert(h.store.bindWork(cap, '/work')); h.data[path] = jpeg
+        local path = assert(h.store.prepare(cap)); equal(h.data[path], jpeg)
         return cap, path
     end
     return h
@@ -53,15 +78,16 @@ end
 test('only a verified owned render can be committed and source files stay unchanged', function()
     local h = harness(); local cap, path = h.stage()
     equal(assert(h.store.source(cap)), '/render.jpg')
-    equal(assert(h.store.verify(cap)), path); equal(assert(h.store.commitPath(cap)), path)
+    equal(assert(h.store.commitPath(cap)), path)
     equal(#h.deleted, 1); equal(h.deleted[1], '/render.jpg'); equal(h.data['/render.jpg'], nil)
     equal(h.data['/source.jpg'], jpeg); equal(h.data['/source.RAF'], 'RAW fixture'); equal(h.data['/source.xmp'], 'XMP fixture')
-    equal(h.store.canClean(cap, path), true); equal(h.store.canClean(cap, '/source.jpg'), false)
+    equal(#h.store.release(cap), 0); equal(h.deleted[2], path); equal(h.data[path], nil)
+    rejected(h.store.commitPath(cap))
 end)
 test('rejects a fabricated or forgotten capability', function()
     local h = harness(); rejected(h.store.source({}))
-    local cap = assert(h.capture()); h.store.forget(cap); rejected(h.store.bindWork(cap, '/work'))
-    equal(h.store.canClean(cap, '/work/cleaned.jpg'), false); equal(#h.deleted, 0)
+    local cap = assert(h.capture()); h.store.release(cap); rejected(h.store.prepare(cap))
+    rejected(h.store.prepare({})); equal(#h.deleted, 0)
 end)
 for _, change in ipairs {
     function(h) h.rendition.type = function() return 'LrPhoto' end end,
@@ -90,51 +116,81 @@ for _, case in ipairs { { 'missing' }, { 'oversized' }, { 'unreadable' }, { 'mal
         equal(#h.deleted, 0)
     end)
 end
-test('rejects an existing work file and ambiguous percent output path', function()
-    local h = harness(); local cap = assert(h.capture()); h.data['/work/cleaned.jpg'] = 'existing'
-    rejected(h.store.bindWork(cap, '/work')); rejected(h.store.bindWork(cap, '/work%name'))
-    equal(h.data['/work/cleaned.jpg'], 'existing'); equal(#h.deleted, 0)
+test('refuses to overwrite an existing or concurrently created file', function()
+    local h = harness(); h.collisions = true
+    local cap = assert(h.capture()); rejected(h.store.prepare(cap)); equal(h.output, nil)
+    h.collisions = false; h.race = true
+    cap = assert(h.capture()); rejected(h.store.prepare(cap))
+    equal(#h.store.release(cap), 0); equal(h.data[h.output], 'existing'); equal(#h.deleted, 0)
 end)
 for _, change in ipairs {
     function(h) h.data['/render.jpg'] = jpeg end,
     function(h) h.aliases['/render.jpg'] = '/new-render.jpg' end,
     function(h) h.original = '/render.jpg' end,
     function(h) h.aliases['/source.xmp'] = '/render.jpg' end,
-    function(h) h.original = '/work/cleaned.jpg' end,
+    function(h) h.original = h.output end,
 } do
     test('rechecks render and input references before committing', function()
-        local h = harness(); local cap = h.stage(); assert(h.store.verify(cap)); change(h)
+        local h = harness(); local cap = h.stage(); change(h)
         rejected(h.store.commitPath(cap)); equal(#h.deleted, 0)
     end)
 end
 for _, source in ipairs { '/source.jpg', '/source.RAF', '/source.xmp', '/unowned.jpg' } do
     test('refuses to verify or clean a stage alias to ' .. source, function()
         local h = harness(); local cap, path = h.stage(); h.aliases[path] = source
-        rejected(h.store.verify(cap)); equal(h.store.canClean(cap, path), false); equal(#h.deleted, 0)
+        rejected(h.store.commitPath(cap)); equal(#h.store.release(cap), 1); equal(#h.deleted, 0)
     end)
 end
 test('refuses cleanup if the catalog begins referring to the work copy', function()
     local h = harness(); local cap, path = h.stage(); h.original = path
-    equal(h.store.canClean(cap, path), false)
+    equal(#h.store.release(cap), 1); equal(#h.deleted, 0)
 end)
 test('refuses cleanup when a protected sidecar resolves to the work copy', function()
     local h = harness(); local cap, path = h.stage(); h.aliases['/source.xmp'] = path
-    equal(h.store.canClean(cap, path), false); rejected(h.store.verify(cap)); equal(#h.deleted, 0)
+    rejected(h.store.commitPath(cap)); equal(#h.store.release(cap), 1); equal(#h.deleted, 0)
 end)
-test('rejects retained JUMBF and changes to non-JUMBF data', function()
-    local h = harness(); local cap, path = h.stage(); h.data[path] = fixture.add(jpeg)
-    local result, err = h.store.verify(cap); rejected(result, err, 'JumbfRemaining')
-    h.data[path] = jpeg .. 'changed trailing bytes'
-    result, err = h.store.verify(cap); rejected(result, err, 'JpegChanged'); equal(#h.deleted, 0)
-end)
+for _, fault in ipairs { 'writeError', 'writeException', 'closeError' } do
+    test('retains an uncertain output on ' .. fault, function()
+        local h = harness(); h[fault] = true
+        local cap = assert(h.capture()); rejected(h.store.prepare(cap)); equal(h.closed, true)
+        rejected(h.store.commitPath(cap)); equal(#h.store.release(cap), 1); equal(#h.deleted, 0)
+    end)
+end
+for _, replace in ipairs { jpeg .. 'trailing change', fixture.add(jpeg) } do
+    test('rereads the newly created output to reject corruption or retained JUMBF', function()
+        local h = harness(); h.replace = replace
+        local cap = assert(h.capture()); rejected(h.store.prepare(cap))
+        rejected(h.store.commitPath(cap)); equal(#h.store.release(cap), 1); equal(#h.deleted, 0)
+    end)
+end
 test('rejects an unverified artifact and propagates deletion failure', function()
-    local h = harness(); local cap = h.stage(); rejected(h.store.commitPath(cap))
-    assert(h.store.verify(cap)); h.deleteFailure = true; rejected(h.store.commitPath(cap))
+    local h = harness(); local cap = assert(h.capture()); rejected(h.store.commitPath(cap))
+    assert(h.store.prepare(cap)); h.deleteFailure = true; rejected(h.store.commitPath(cap))
     assert(h.data['/render.jpg']); equal(#h.deleted, 1)
 end)
 test('revalidates processed output after successful verification', function()
-    local h = harness(); local cap, path = h.stage(); assert(h.store.verify(cap))
+    local h = harness(); local cap, path = h.stage()
     h.data[path] = fixture.add(jpeg)
-    local result, err = h.store.commitPath(cap); rejected(result, err, 'JumbfRemaining'); equal(#h.deleted, 0)
+    rejected(h.store.commitPath(cap)); equal(#h.store.release(cap), 1); equal(#h.deleted, 0)
+end)
+test('never deletes a directory substituted for the work file', function()
+    local h = harness(); local cap, path = h.stage(); h.directory = path
+    rejected(h.store.commitPath(cap)); equal(#h.store.release(cap), 1); equal(#h.deleted, 0)
+end)
+test('never deletes a new file at a path that was already moved', function()
+    local h = harness(); local cap, path = h.stage(); assert(h.store.commitPath(cap))
+    h.data[path] = 'unrelated'
+    equal(#h.store.release(cap, true), 0); equal(#h.deleted, 1); equal(h.data[path], 'unrelated')
+end)
+test('cancellation before creation or before commit protects the SDK JPEG', function()
+    local h = harness(); local cap = assert(h.capture())
+    rejected(h.store.prepare(cap, function() return true end)); equal(h.output, nil)
+    cap = h.stage(); rejected(h.store.commitPath(cap, function() return true end))
+    equal(#h.deleted, 0); assert(h.data['/render.jpg'])
+    equal(#h.store.release(cap), 0); equal(h.deleted[1], h.output)
+end)
+test('rejects reusing an artifact for another write', function()
+    local h = harness(); local cap = h.stage()
+    rejected(h.store.prepare(cap)); equal(#h.store.release(cap), 0)
 end)
 print(string.format('%d export-artifact boundary tests passed.', count))

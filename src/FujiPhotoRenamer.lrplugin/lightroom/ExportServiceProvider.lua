@@ -85,19 +85,21 @@ local function saveRendition(rendition, destination, progressScope, settings, se
         return LrPathUtils.standardizePath(LrFileUtils.resolveAllAliases(path)):lower() == renderCanonical
     end
     if isRenderedSource(originalPath) then return false, 'レンダリング結果が元画像と同じため保存しません。' end
-    local metadata, readError = context.metadataReader.read(originalPath, settings.fprRawSearchMode,
-        settings.executablePath, function() return progressScope:isCanceled() end, isRenderedSource)
+    local function isCanceled() return progressScope:isCanceled() end
+    local metadata, readError = context.metadataReader.read(originalPath, {
+        mode = settings.fprRawSearchMode, photo = rendition.photo, plan = settings.plan,
+        reader = context.reader, isCanceled = isCanceled, isRenderedSource = isRenderedSource,
+    })
     if not metadata then return false, readError.code .. '：' .. readError.message end
     if progressScope:isCanceled() then return false, '書き出しがキャンセルされました。' end
-    local parsed, parseError = context.parser.parse(settings.fprTemplate)
-    if not parsed then return false, parseError.message end
+    local parsed = settings.parsed
     local original, filterError = context.exclusions.apply(LrPathUtils.removeExtension(LrPathUtils.leafName(originalPath)), settings.fprExcludedStrings)
     if not original then return false, filterError.message end
     if parsed.tokens.Original and not original:find('%S') then return false, '除外文字列の削除後、{Original}に使う元ファイル名が空になりました。' end
     local namingMetadata = metadata.metadata
     if parsed.tokens.FilmSim then
         -- 仮想コピーは元画像と XMP を共有するため、今回の JPEG の現像設定だけを優先する。
-        local output, outputError = context.reader.readMetadata(renderedPath, { executablePath = settings.executablePath })
+        local output, outputError = context.reader.readMetadata(renderedPath, isCanceled)
         if not output then return false, outputError.code .. '：' .. outputError.message end
         if progressScope:isCanceled() then return false, '書き出しがキャンセルされました。' end
         local origin = output.fieldSources.filmSim
@@ -126,10 +128,10 @@ local function saveRendition(rendition, destination, progressScope, settings, se
     local artifact, artifactError = context.artifacts.capture(rendition, renderedPath, originalPath, metadata.paths)
     if not artifact then return false, artifactError.code .. '：' .. artifactError.message end
     local ok, saved, message, finalPath = LrTasks.pcall(function()
-        local prepared, prepareError = context.reader.prepareC2pa(artifact, { executablePath = settings.executablePath })
+        local prepared, prepareError = context.artifacts.prepare(artifact, isCanceled)
         if not prepared then return false, prepareError.code .. '：' .. prepareError.message end
         if progressScope:isCanceled() then return false, 'C2PA 削除後にキャンセルされました。' end
-        local stage, stageError = context.artifacts.commitPath(artifact)
+        local stage, stageError = context.artifacts.commitPath(artifact, isCanceled)
         if not stage then return false, stageError.code .. '：' .. stageError.message end
         local path, saveError = context.fileSystem.save(stage, safe.filename, destination, originalPath,
             metadata.paths, progressScope, session)
@@ -137,7 +139,7 @@ local function saveRendition(rendition, destination, progressScope, settings, se
         return true, nil, path
     end)
     if not ok then saved, message = false, tostring(saved) end
-    local cleanupOk, warnings = LrTasks.pcall(context.reader.releaseC2pa, artifact)
+    local cleanupOk, warnings = LrTasks.pcall(context.artifacts.release, artifact, saved)
     if not cleanupOk then warnings = { '作業コピーの清掃に失敗しました：' .. tostring(warnings) } end
     for _, warning in ipairs(warnings) do metadata.warnings[#metadata.warnings + 1] = warning end
     if not saved then return false, (message or 'C2PA 削除に失敗しました。') .. (#warnings > 0 and '\n' .. table.concat(warnings, '\n') or '') end
@@ -154,9 +156,11 @@ function provider.processRenderedPhotos(functionContext, exportContext)
     settings.LR_format, settings.LR_export_destinationType = input.LR_format, input.LR_export_destinationType
     local destination = {}
     for key, value in pairs(input.phase1Destination or {}) do destination[key] = value end
+    local total = exportContext.exportSession:countRenditions()
     local progressScope = exportContext:configureProgress {
-        title = 'Fuji Photo Renamer：JPEG を保存中',
+        title = string.format('%d個のファイルを書き出し中', total),
     }
+    if progressScope:isCanceled() then return end
     if destination.kind == 'chooseLater' then
         local ok, paths = LrTasks.pcall(function()
             return LrDialogs.runOpenPanel {
@@ -179,21 +183,18 @@ function provider.processRenderedPhotos(functionContext, exportContext)
         destination.kind = 'specificFolder'
         destination.path = paths[1]
     end
-    local reason = exportDialog.cannotExportBecause(settings)
-    local toolOk, executable, toolError = LrTasks.pcall(function()
-        return context.reader.resolveExecutablePath {
-            executablePath = settings.fprExifToolPath ~= '' and settings.fprExifToolPath or nil,
-        }
-    end)
-    if not toolOk then reason = 'ExifTool のパス確認に失敗しました：' .. tostring(executable) end
-    if reason or not executable then
-        LrDialogs.message('書き出しを開始できません', reason or toolError.message, 'critical')
+    local reason, parsed = exportDialog.cannotExportBecause(settings)
+    if reason then
+        LrDialogs.message('書き出しを開始できません', reason, 'critical')
         progressScope:cancel()
         return
     end
-    settings.executablePath = executable
+    settings.parsed = parsed
+    settings.plan = context.tokens.metadataPlan(parsed, settings.fprUseCatalogMetadata)
     local session, savedPaths = {}, {}
 
+    -- 開始前の取消しで SDK に未開始セッションの停止を要求しない。
+    if progressScope:isCanceled() then return end
     for _, rendition in exportContext:renditions { stopIfCanceled = true } do
         if progressScope:isCanceled() then
             break

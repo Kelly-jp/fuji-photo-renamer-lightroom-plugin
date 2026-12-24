@@ -1,9 +1,15 @@
 local context = assert(..., 'MetadataReader requires infrastructure and core dependencies')
-local scanner, reader, resolver = assert(context.scanner), assert(context.reader), assert(context.resolver)
+local scanner, resolver = assert(context.scanner), assert(context.resolver)
 local Reader = {}
-function Reader.read(originalPath, mode, executablePath, isCanceled, isRenderedSource)
-    local paths, scanError = scanner.resolve(originalPath, mode)
+local catalogKeys = {
+    captureDateTime = 'dateTimeOriginalISO8601', cameraMaker = 'cameraMake', camera = 'cameraModel', lens = 'lens',
+}
+
+function Reader.read(originalPath, options)
+    -- 取得元に関わらず入力候補を保護し、曖昧な対応付けは保存前に拒否する。
+    local paths, scanError = scanner.resolve(originalPath, options.mode)
     if not paths then return nil, scanError end
+    local isCanceled, isRenderedSource = options.isCanceled, options.isRenderedSource
     local inputPaths = {}
     for kind, path in pairs(paths) do
         if not isRenderedSource or not isRenderedSource(path) then inputPaths[kind] = path end
@@ -12,13 +18,30 @@ function Reader.read(originalPath, mode, executablePath, isCanceled, isRenderedS
     local sources, warnings = {}, {}
     for _, kind in ipairs { 'xmp', 'raw', 'jpeg' } do
         if isCanceled and isCanceled() then return nil, { code = 'Canceled', message = 'キャンセルされました。' } end
-        if paths[kind] then
-            local result, readError = reader.readMetadata(paths[kind], { executablePath = executablePath })
+        if options.plan.files and paths[kind] then
+            local result, readError = options.reader.readMetadata(paths[kind], isCanceled)
             if not result then return nil, readError end
             sources[kind] = { metadata = result.metadata, fieldSources = result.fieldSources }
             for _, warning in ipairs(result.warnings or {}) do warnings[#warnings + 1] = kind .. '：' .. warning end
         end
     end
+    local catalog = { metadata = {}, fieldSources = {} }
+    for field in pairs(options.plan.catalog) do
+        if isCanceled and isCanceled() then return nil, { code = 'Canceled', message = 'キャンセルされました。' } end
+        local key = catalogKeys[field]
+        local value
+        if field == 'captureDateTime' then
+            value = options.photo:getRawMetadata(key)
+        else
+            value = options.photo:getFormattedMetadata(key)
+        end
+        if value ~= nil and type(value) ~= 'string' then
+            return nil, { code = 'InvalidMetadata', message = 'カタログの値が不正です：' .. key }
+        end
+        catalog.metadata[field] = value
+        catalog.fieldSources[field] = { tag = key }
+    end
+    if next(options.plan.catalog) then sources.catalog = catalog end
     local result, mergeError = resolver.resolve(sources)
     if not result then return nil, mergeError end
     result.paths, result.warnings = paths, warnings

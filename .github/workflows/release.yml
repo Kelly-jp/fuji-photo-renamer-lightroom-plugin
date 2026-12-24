@@ -14,7 +14,7 @@ concurrency:
 jobs:
   build:
     runs-on: macos-15
-    timeout-minutes: 90
+    timeout-minutes: 20
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 (node24)
         with:
@@ -42,28 +42,14 @@ jobs:
           python3 tests/release_download_test.py
       - name: Build checksum-verified Lua 5.1 for tests
         run: |
-          node --input-type=module <<'JS'
-          import path from 'node:path';
-          import { root, download, run } from './scripts/packaging.mjs';
-          const archive = await download({
-            filename: 'lua-5.1.5.tar.gz', url: 'https://www.lua.org/ftp/lua-5.1.5.tar.gz',
-            sha256: '2640fc56a795f29d28ef15e13c34a47e223960b0240e8cb0a82d9b0738695333',
-          }, false);
-          await run('python3', ['scripts/archive.py', 'extract', archive, 'build/release-lua']);
-          await run('/usr/bin/make', ['macosx', 'MYCFLAGS=-Wno-error=implicit-function-declaration'], {
-            cwd: path.join(root, 'build/release-lua/lua-5.1.5'), timeout: 300000,
-          });
-          JS
-      - name: Prepare fixed ExifTool and Perl payloads
-        run: |
           python3 scripts/cache-release-sources.py
-          node scripts/prepare-exiftool.mjs --platform all --jobs 3 --offline
+          python3 scripts/archive.py extract .cache/downloads/lua-5.1.5.tar.gz build/release-lua
+          make -C build/release-lua/lua-5.1.5 macosx MYCFLAGS=-Wno-error=implicit-function-declaration
       - name: Run all Lua tests
         run: |
           python3 scripts/run-tests.py \
             --lua build/release-lua/lua-5.1.5/src/lua \
             --luac build/release-lua/lua-5.1.5/src/luac \
-            --exiftool "$PWD/.cache/prepared-exiftool/macos-arm64/payload/vendor/macos/exiftool" \
             --shuffle-seed 27
       - name: Package and verify both OS archives
         env:
@@ -71,13 +57,12 @@ jobs:
         run: |
           node scripts/package.mjs --platform all
           version="${RELEASE_TAG#v}"
-          python3 tests/package_native_test.py \
+          python3 tests/package_native_test.py --lua build/release-lua/lua-5.1.5/src/lua \
             "dist/fuji-photo-renamer-lightroom-plugin-${version}-macos.zip" \
             "dist/fuji-photo-renamer-lightroom-plugin-${version}-windows.zip"
           python3 scripts/archive.py extract \
             "dist/fuji-photo-renamer-lightroom-plugin-${version}-macos.zip" build/release-installed
           build/release-lua/lua-5.1.5/src/lua tests/integration/export_pipeline_native_test.lua \
-            "$PWD/build/release-installed/FujiPhotoRenamer.lrplugin/vendor/macos/exiftool" \
             "$PWD/build/release-installed/FujiPhotoRenamer.lrplugin"
           node scripts/release.mjs verify "$RELEASE_TAG" dist
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6 (node24)
@@ -113,7 +98,7 @@ jobs:
           node scripts/release.mjs verify $env:RELEASE_TAG dist
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $version = $env:RELEASE_TAG.Substring(1)
-          python scripts/verify-windows-release.py "dist/fuji-photo-renamer-lightroom-plugin-$version-windows.zip"
+          ./scripts/test-windows-package.ps1 -Archive "dist/fuji-photo-renamer-lightroom-plugin-$version-windows.zip"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
   release:

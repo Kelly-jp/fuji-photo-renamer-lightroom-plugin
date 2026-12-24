@@ -14,7 +14,7 @@ return function()
         canChooseFiles = true, canChooseDirectories = false, allowsMultipleSelection = false,
     }
     if not photos or not photos[1] then return end
-    local lines = { 'ファイル名と配置だけを調べます。ExifTool は実行しません。' }
+    local lines = { 'ファイル名と配置だけを調べます。' }
     local extension = LrPathUtils.extension(photos[1]):lower()
     if extension == 'raf' or extension == 'dng' then
         lines[#lines + 1] = 'RAW を起点にした場合は選択 RAW を使い、JPG と XMP は同じ階層で探します。'

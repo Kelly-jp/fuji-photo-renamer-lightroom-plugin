@@ -3,6 +3,68 @@ local count = 0
 local function equal(a, b) assert(a == b, tostring(a) .. ' ~= ' .. tostring(b)) end
 local function test(name, callback) callback(); count = count + 1; print('PASS ' .. name) end
 local metadata = { captureDateTime = '2026:10:09 12:34:56', cameraMaker = 'FUJIFILM', camera = 'X-H2S', lensMaker = 'Fujifilm Corporation', lens = 'XF18/55mm', filmSim = 'PROVIA' }
+for _, template in ipairs { 'fixed', '{Original}', '{{FilmSim}}_{Original}' } do
+    test('avoids all content reads for ' .. template, function()
+        local h = newHarness()
+        h.settings.fprTemplate = template
+        h.run()
+        equal(h.fileReads, nil); equal(h.reads, 1); equal(#h.copies, 1)
+    end)
+end
+local catalog = { dateTimeOriginalISO8601 = '2026-12-23T23:58:07.100-08:00',
+    cameraMake = 'Fujifilm Corporation', cameraModel = 'X-T6', lens = 'XF 35mm' }
+test('uses only requested SDK fields and keeps local capture time', function()
+    local h = newHarness { catalog = catalog }
+    h.settings.fprTemplate = '{Date}_{Time}_{DateTime}_{CameraMaker}_{Camera}_{Lens}_{Original}'
+    h.settings.fprUseCatalogMetadata = true
+    h.run(); equal(h.dateReads, 1); equal(h.fileReads, nil)
+    equal(h.copies[1][2], '/output/20261223_235807_20261223_235807_FUJIFILM_X-T6_XF-35mm_DSCF1234.jpg')
+end)
+test('freezes catalog mode and does not read unrequested fields', function()
+    local h = newHarness { catalog = catalog, repeatCount = 2, formattedError = true,
+        onRead = function(state) state.settings.fprUseCatalogMetadata = false end }
+    h.settings.fprTemplate = '{DateTime}_{Original}'; h.settings.fprUseCatalogMetadata = true
+    h.run(); equal(h.dateReads, 2); equal(#h.copies, 2)
+end)
+test('preserves existing file priority without the new option', function()
+    local h = newHarness { catalog = catalog, metadata = metadata }
+    h.settings.fprTemplate = '{DateTime}_{Camera}'
+    h.run(); equal(h.dateReads, nil); equal(h.fileReads, 1)
+    equal(h.copies[1][2], '/output/20261009_123456_X-H2S.jpg')
+end)
+test('combines catalog fields with lens maker and virtual-copy FilmSim', function()
+    local h = newHarness { catalog = catalog, metadata = metadata, renderFilm = 'ETERNA', renderTag = 'XMP-crs:LookName' }
+    h.settings.fprTemplate = '{Camera}_{LensMaker}_{Lens}_{FilmSim}'
+    h.settings.fprUseCatalogMetadata = true
+    h.run(); equal(h.fileReads, 1); equal(h.renderReads, 1)
+    equal(h.copies[1][2], '/output/X-T6_FUJIFILM_XF-35mm_ETERNA.jpg')
+end)
+for _, bad in ipairs { {}, { dateTimeOriginalISO8601 = '2026-02-30T12:00:00' }, { dateTimeOriginalISO8601 = false } } do
+    test('never replaces missing or invalid catalog dates with file dates', function()
+        local h = newHarness { catalog = bad, metadata = metadata }
+        h.settings.fprTemplate = '{DateTime}_{LensMaker}'; h.settings.fprUseCatalogMetadata = true
+        h.run(); equal(#h.copies, 0); equal(#h.errors, 1)
+    end)
+end
+test('fails the affected photo on a catalog exception', function()
+    local h = newHarness { formattedError = true }
+    h.settings.fprTemplate = '{Lens}'; h.settings.fprUseCatalogMetadata = true
+    h.run(); equal(#h.copies, 0); equal(#h.errors, 1); equal(h.fileReads, nil)
+end)
+for _, token in ipairs { '{FilmSim}', '{LensMaker}', '{Original}' } do
+    test('ignores the obsolete tool path for file metadata and C2PA ' .. token, function()
+        local h = newHarness { metadata = metadata }
+        h.settings.fprExifToolPath = '/missing'
+        h.settings.fprUseCatalogMetadata = true; h.settings.fprTemplate = token
+        h.settings.fprRemoveC2pa = token == '{Original}'
+        h.run(); equal(h.waits, 1); equal(#h.copies, 1); equal(#h.errors, 0)
+    end)
+end
+test('runs C2PA without reading unrelated file metadata', function()
+    local h = newHarness { catalog = catalog }
+    h.settings.fprUseCatalogMetadata = true; h.settings.fprTemplate = '{Time}'; h.settings.fprRemoveC2pa = true
+    h.run(); equal(h.c2paCalls, 1); equal(h.fileReads, nil); equal(h.copies[1][2], '/output/235807.jpg')
+end)
 test('saves expanded metadata names and sanitizes them', function()
     local h = newHarness { metadata = metadata }
     h.settings.fprTemplate = '{DateTime}_{CameraMaker}_{Camera}_{LensMaker}_{Lens}_{Original}'
@@ -20,8 +82,8 @@ test('uses actual JPEG extension instead of a template token', function()
 end)
 for _, mode in ipairs { 'same_directory', 'parent_directory', 'same_then_parent' } do
     test('passes RAW mode to the reader: ' .. mode, function()
-        local h = newHarness(); h.settings.fprRawSearchMode = mode; h.run()
-        equal(h.lastRead.mode, mode); equal(h.lastRead.path, '/original/DSCF1234.RAF'); equal(h.lastRead.executable, '/test/exiftool')
+        local h = newHarness(); h.settings.fprTemplate = '{CameraMaker}'; h.settings.fprRawSearchMode = mode; h.run()
+        equal(h.lastRead.mode, mode); equal(h.lastRead.path, '/original/DSCF1234.RAF'); equal(h.fileReads, 1)
     end)
 end
 test('does not number an output just because an earlier photo failed', function()
@@ -46,48 +108,47 @@ test('rejects empty metadata expansion', function()
     equal(#h.copies, 0); equal(#h.errors, 1)
 end)
 test('logs reader warnings without a completion dialog after a successful save', function()
-    local h = newHarness { warnings = { 'Metadata warning' } }; h.run()
+    local h = newHarness { warnings = { 'Metadata warning' } }; h.settings.fprTemplate = '{CameraMaker}'; h.run()
     equal(#h.copies, 1); equal(#h.messages, 0); assert(h.warnings[1]:find('Metadata warning', 1, true))
 end)
 test('fails without deleting a partial copy', function()
     local h = newHarness { partialFailure = true }; h.run()
     equal(#h.errors, 1); equal(h.files['/output/test_DSCF1234.jpg'], 'file')
 end)
-for _, options in ipairs { { missingTool = true }, { toolException = true } } do
-    test('stops missing or invalid ExifTool before rendering', function()
-        local h = newHarness(options); if options.remove then h.settings.fprRemoveC2pa = true end
-        h.run(); equal(h.waits, 0); equal(#h.copies, 0); equal(h.messages[1][3], 'critical')
-    end)
-end
 local function pipeline(paths, values, failureKind)
     local resolver = assert(loadfile('src/FujiPhotoRenamer.lrplugin/core/MetadataResolver.lua'))()
     local calls = {}
     local reader = assert(loadfile('src/FujiPhotoRenamer.lrplugin/infrastructure/MetadataReader.lua')) {
         scanner = { resolve = function() return paths end }, resolver = resolver,
-        reader = { readMetadata = function(path)
+    }
+    local inputReader = {
+        readMetadata = function(path)
             calls[#calls + 1] = path
             if failureKind == path then return nil, { code = 'ReadError', message = 'Unreadable source' } end
             return { metadata = values[path], warnings = { path .. ' warning' } }
-        end },
+        end,
     }
-    return reader, calls
+    return { read = function(path, mode, canceled, rendered)
+        return reader.read(path, { mode = mode, reader = inputReader,
+            plan = { files = true, catalog = {} }, isCanceled = canceled, isRenderedSource = rendered })
+    end }, calls
 end
 test('merges XMP RAW JPG individually and retains source paths and warnings', function()
     local reader, calls = pipeline({ xmp = 'xmp', raw = 'raw', jpeg = 'jpeg' }, {
         xmp = { filmSim = 'CLASSIC_NEGATIVE' }, raw = { camera = 'X-H2S', lensMaker = 'FUJIFILM' }, jpeg = { captureDateTime = '2026:10:09 12:34:56' },
     })
-    local result = assert(reader.read('/photo.jpg', 'same_then_parent', '/exiftool'))
+    local result = assert(reader.read('/photo.jpg', 'same_then_parent'))
     equal(result.metadata.filmSim, 'CLASSIC_NEGATIVE'); equal(result.metadata.camera, 'X-H2S')
     equal(result.fieldSources.captureDateTime.sourceKind, 'jpeg'); equal(#calls, 3); equal(#result.warnings, 3)
     equal(result.paths.raw, 'raw')
 end)
 test('does not fall through an XMP read error', function()
     local reader, calls = pipeline({ xmp = 'xmp', raw = 'raw' }, { raw = { camera = 'X-H2S' } }, 'xmp')
-    local result, err = reader.read('/photo.jpg', 'same_then_parent', '/exiftool'); equal(result, nil); equal(err.code, 'ReadError'); equal(#calls, 1)
+    local result, err = reader.read('/photo.jpg', 'same_then_parent'); equal(result, nil); equal(err.code, 'ReadError'); equal(#calls, 1)
 end)
 test('cancels before reading a source', function()
     local reader, calls = pipeline({ raw = 'raw' }, { raw = {} })
-    local result, err = reader.read('/photo.RAF', 'same_then_parent', '/exiftool', function() return true end)
+    local result, err = reader.read('/photo.RAF', 'same_then_parent', function() return true end)
     equal(result, nil); equal(err.code, 'Canceled'); equal(#calls, 0)
 end)
 test('asks the filesystem about case-equivalent existing names', function()
@@ -178,7 +239,7 @@ end)
 test('does not read a fresh SDK JPEG discovered next to its RAW as source metadata', function()
     local paths = { raw = 'raw', jpeg = 'rendered' }
     local reader, calls = pipeline(paths, { raw = { camera = 'X-H2S' }, rendered = { camera = 'Wrong source' } })
-    local result = assert(reader.read('/photo.RAF', 'same_then_parent', '/exiftool', nil,
+    local result = assert(reader.read('/photo.RAF', 'same_then_parent', nil,
         function(path) return path == 'rendered' end))
     equal(#calls, 1); equal(result.paths.jpeg, nil); equal(result.metadata.camera, 'X-H2S')
     equal(paths.jpeg, 'rendered')
@@ -235,7 +296,11 @@ test('post-processing failure is a warning and does not roll back saved JPEGs', 
 end)
 test('cancellation does not invoke post-processing', function()
     local h = newHarness { canceled = true }; h.settings.fprPostProcessing = 'reveal'; h.run()
-    equal(h.revealed, nil)
+    equal(h.revealed, nil); equal(h.iterated, nil); equal(h.waits, 0)
+end)
+test('uses the planned rendition count even when a photo fails', function()
+    local h = newHarness { repeatCount = 3, firstReadError = true }; h.run()
+    equal(h.progressTitle, '3個のファイルを書き出し中'); equal(#h.copies, 2)
 end)
 test('cancelling a later photo keeps saved files without launching post-processing', function()
     local h = newHarness { repeatCount = 2, onRead = function(state)

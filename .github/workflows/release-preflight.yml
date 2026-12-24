@@ -3,34 +3,8 @@ name: Release preflight
 on:
   pull_request:
     branches: [main]
-    paths:
-      - 'src/FujiPhotoRenamer.lrplugin/Info.lua'
-      - 'CHANGELOG.md'
-      - '.gitattributes'
-      - 'scripts/release.mjs'
-      - 'scripts/package.mjs'
-      - 'scripts/packaging.mjs'
-      - 'tests/release_test.mjs'
-      - 'scripts/verify-windows-release.py'
-      - 'tests/windows_release_test.py'
-      - 'scripts/cache-release-sources.py'
-      - 'tests/release_download_test.py'
-      - '.github/workflows/release*.yml'
   push:
     branches: [main]
-    paths:
-      - 'src/FujiPhotoRenamer.lrplugin/Info.lua'
-      - 'CHANGELOG.md'
-      - '.gitattributes'
-      - 'scripts/release.mjs'
-      - 'scripts/package.mjs'
-      - 'scripts/packaging.mjs'
-      - 'tests/release_test.mjs'
-      - 'scripts/verify-windows-release.py'
-      - 'tests/windows_release_test.py'
-      - 'scripts/cache-release-sources.py'
-      - 'tests/release_download_test.py'
-      - '.github/workflows/release*.yml'
 
 permissions:
   contents: read
@@ -48,6 +22,35 @@ jobs:
           node-version: '24'
       - name: Verify actual repository version, release notes and asset guards
         run: node --test tests/release_test.mjs
+
+  macos-bundle:
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5 (node24)
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5 (node24)
+        with:
+          node-version: '24'
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6 (node24)
+        with:
+          python-version: '3.12'
+      - name: Verify Lua sources, tests and both packages
+        run: |
+          test "$(uname -m)" = arm64
+          node --test tests/packaging_test.mjs
+          python3 tests/archive_test.py
+          python3 tests/run_tests_test.py
+          python3 tests/release_download_test.py
+          python3 tests/windows_release_test.py
+          python3 scripts/cache-release-sources.py
+          python3 scripts/archive.py extract .cache/downloads/lua-5.1.5.tar.gz build/test-lua
+          make -C build/test-lua/lua-5.1.5 macosx MYCFLAGS=-Wno-error=implicit-function-declaration
+          bin=build/test-lua/lua-5.1.5/src
+          python3 scripts/run-tests.py --lua "$bin/lua" --luac "$bin/luac" --shuffle-seed 24
+          node scripts/package.mjs --platform all
+          python3 tests/package_native_test.py --lua "$bin/lua" dist/*-macos.zip dist/*-windows.zip
 
   windows-bundle:
     runs-on: windows-2022
@@ -69,15 +72,11 @@ jobs:
         run: |
           python tests/release_download_test.py
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          python scripts/cache-release-sources.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python tests/windows_release_test.py
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          node scripts/prepare-exiftool.mjs --platform windows --python python --offline
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/package.mjs --platform windows --python python
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $archive = @(Get-ChildItem dist/*-windows.zip)
           if ($archive.Count -ne 1) { throw 'Expected exactly one Windows ZIP' }
-          python scripts/verify-windows-release.py $archive[0].FullName
+          ./scripts/test-windows-package.ps1 -Archive $archive[0].FullName
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

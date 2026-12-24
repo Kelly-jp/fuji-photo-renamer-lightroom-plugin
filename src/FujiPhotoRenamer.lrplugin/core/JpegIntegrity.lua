@@ -9,6 +9,7 @@ function Integrity.inspect(data)
     local function segment(first, last) segments[#segments + 1] = { first = first, last = last }; return segments[#segments] end
     segment(1, 2)
     while position <= #data do
+        if #segments > 32768 then return failure('JPEG のセグメント数が多すぎます。') end
         local first = position
         if data:byte(position) ~= 255 then return failure('JPEG マーカーの境界が不正です。') end
         while data:byte(position) == 255 do position = position + 1 end
@@ -34,15 +35,25 @@ function Integrity.inspect(data)
             sawFrame = true
         end
         if marker == 235 and data:sub(payload, payload + 1) == 'JP' then
-            if length < 10 then return failure('APP11 パケットが短すぎます。') end
+            if length < 18 then return failure('APP11 パケットが短すぎます。') end
             local instance, sequence = uint16(data, payload + 2), uint32(data, payload + 4)
-            local group = groups[instance] or { packets = {}, total = 0 }; groups[instance] = group
-            if sequence < 1 or group.packets[sequence] then return failure('APP11 パケット番号が不正です。') end
-            group.packets[sequence] = entry; group.total = group.total + length - 10
-            if sequence == 1 and length >= 18 and data:sub(payload + 12, payload + 15) == 'jumb' then
-                group.jumbf = true; group.boxLength = uint32(data, payload + 8)
-                if group.boxLength == 1 or group.boxLength == 0 then return failure('未対応の JUMBF ボックス長です。') end
+            local boxLength, boxType = uint32(data, payload + 8), data:sub(payload + 12, payload + 15)
+            if boxType == 'bmuj' then return failure('JUMBF のバイト順が不正です。') end
+            -- JPEG XT では分割した各パケットにも同じ LBox、TBox が付く。
+            local group = groups[instance]
+            if not group then
+                group = { packets = {}, total = 8, boxType = boxType, boxLength = boxLength }
+                groups[instance] = group
             end
+            if sequence < 1 or sequence > 10000 or group.packets[sequence] then
+                return failure('APP11 パケット番号が不正です。')
+            end
+            if group.boxType ~= boxType or group.boxLength ~= boxLength then
+                return failure('APP11 の分割ヘッダーが一致しません。')
+            end
+            entry.content = payload + 16
+            group.packets[sequence] = entry
+            group.total = group.total + length - 18
         end
         position = last + 1
         if marker == 218 then
@@ -67,15 +78,32 @@ function Integrity.inspect(data)
     local jumbfCount = 0
     for _, group in pairs(groups) do
         if not group.packets[1] then return failure('APP11 の先頭パケットがありません。') end
-        if group.jumbf then
+        if group.boxType == 'jumb' then
+            if group.boxLength < 33 then return failure('未対応の JUMBF ボックス長です。') end
             if group.boxLength ~= group.total then return failure('JUMBF ボックスとパケット長が一致しません。') end
             local count = 0; for _ in pairs(group.packets) do count = count + 1 end
+            local parts = {}
             for index = 1, count do
-                if not group.packets[index] then return failure('JUMBF パケットが欠落しています。') end
-                group.packets[index].remove = true; jumbfCount = jumbfCount + 1
+                local packet = group.packets[index]
+                if not packet or packet.content > packet.last then return failure('JUMBF パケットが欠落しています。') end
+                parts[index] = data:sub(packet.content, packet.last)
+                packet.remove = true
+                jumbfCount = jumbfCount + 1
+            end
+            local body = table.concat(parts)
+            if body:sub(5, 8) ~= 'jumd' or uint32(body, 1) < 25 then
+                return failure('JUMBF 記述ボックスが不正です。')
+            end
+            local cursor = 1
+            while cursor <= #body do
+                if cursor + 7 > #body then return failure('JUMBF 内部のヘッダーが不完全です。') end
+                local size = uint32(body, cursor)
+                if size < 8 or cursor + size - 1 > #body then return failure('JUMBF 内部のサイズが不正です。') end
+                cursor = cursor + size
             end
         end
     end
+    if jumbfCount == 0 then return { withoutJumbf = data, jumbfSegments = 0 } end
     local kept = {}
     for _, entry in ipairs(segments) do if not entry.remove then kept[#kept + 1] = data:sub(entry.first, entry.last) end end
     return { withoutJumbf = table.concat(kept), jumbfSegments = jumbfCount }
@@ -86,7 +114,10 @@ function Integrity.verifyRemoval(before, after)
     if not original then return nil, originalError end
     local result, resultError = Integrity.inspect(after)
     if not result then return nil, resultError end
-    if result.jumbfSegments ~= 0 then return nil, { code = 'JumbfRemaining', message = 'JUMBF が残っています。' } end
+    -- 構造解析とは独立に、トレーラーも含む出力全体に APP11 の JUMBF 識別子がないか調べる。
+    if result.jumbfSegments ~= 0 or after:find('\255\235..JP..........jumb') or after:find('\255\235..JP..........bmuj') then
+        return nil, { code = 'JumbfRemaining', message = 'JUMBF が残っています。' }
+    end
     if original.withoutJumbf ~= after then
         return nil, { code = 'JpegChanged', message = '画像データまたは JUMBF 以外の情報が変更されています。' }
     end
