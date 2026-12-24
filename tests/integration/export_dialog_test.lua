@@ -4,6 +4,7 @@ local function equal(actual, expected) assert(actual == expected, tostring(actua
 local function test(name, callback) callback(); count = count + 1; print('PASS ' .. name) end
 local properties = assert(loadfile('tests/support/observable_properties.lua'))()
 local factory = {}
+function factory:control_spacing() return 6 end
 for _, kind in ipairs { 'static_text', 'edit_field', 'popup_menu', 'checkbox', 'push_button', 'row' } do
     factory[kind] = function(_, specification) specification.kind = kind; return specification end
 end
@@ -222,10 +223,45 @@ end)
 test('post-processing settings persist and validate the chosen app', function()
     local props = start { fprPostProcessing = 'open_application', fprPostProcessingApplication = '/Applications/Editor.app' }
     equal(provider.sectionsForBottomOfDialog(factory, props)[1].title, '後処理')
+    equal(props.fprPostProcessingApplicationEnabled, true)
     equal(props.LR_cantExportBecause, nil)
     equal(findControl(props, 'fprPostProcessing').items[3].value, 'open_application')
     props.fprPostProcessingApplication = '/missing.app'; assert(props.LR_cantExportBecause)
     props.fprPostProcessing = 'none'; equal(props.LR_cantExportBecause, nil)
+end)
+test('places the application path and chooser on the same row and enables them only in application mode', function()
+    local props = start { fprPostProcessingApplication = '/Applications/Editor.app' }
+    local section = provider.sectionsForBottomOfDialog(factory, props)[1]
+    local row
+    for _, control in ipairs(section) do
+        if control.kind == 'row' then row = control end
+    end
+    assert(row)
+    equal(#row, 2)
+    equal(row[1].kind, 'edit_field')
+    equal(row[1].value.bindingKey, 'fprPostProcessingApplication')
+    equal(row[2].kind, 'push_button')
+    local enabledKey = row[1].enabled.bindingKey
+    equal(row[2].enabled.bindingKey, enabledKey)
+    for _, mode in ipairs { 'none', 'reveal', 'open_application', 'reveal', 'none' } do
+        props.fprPostProcessing = mode
+        equal(props[enabledKey], mode == 'open_application')
+        equal(props.fprPostProcessingApplication, '/Applications/Editor.app')
+        if mode ~= 'open_application' then row[2].action() end
+    end
+    props.fprPostProcessing = 'open_application'
+    namespaces.LrDialogs.runOpenPanel = function() return nil end
+    row[2].action()
+    equal(props.fprPostProcessingApplication, '/Applications/Editor.app')
+    namespaces.LrDialogs.runOpenPanel = function(options)
+        equal(options.allowsMultipleSelection, false)
+        return { '/Applications/New Editor.app' }
+    end
+    row[2].action()
+    equal(props.fprPostProcessingApplication, '/Applications/New Editor.app')
+    namespaces.LrDialogs.runOpenPanel = nil
+    provider.endDialog(props)
+    equal(props[enabledKey], false)
 end)
 test('standard watermark settings are displayed and preserved', function()
     local found = false

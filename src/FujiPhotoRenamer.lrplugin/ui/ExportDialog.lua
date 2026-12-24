@@ -95,6 +95,7 @@ local function refresh(properties)
     end
     properties.fprExclusionsEditing = owner and owner.editingExclusions == true or false
     properties.fprExclusionsEditButtonTitle = properties.fprExclusionsEditing and '編集を完了' or '除外文字列を編集…'
+    properties.fprPostProcessingApplicationEnabled = properties.fprPostProcessing == 'open_application'
     local filename, message, details = Dialog.preview(properties, owner and owner.photo)
     properties.fprPreview = filename or 'プレビューを作成できません。'
     properties.fprPreviewSource = owner and owner.source or 'ファイル名プレビュー（サンプル情報）'
@@ -119,6 +120,7 @@ function Dialog.endDialog(properties)
         sessions[properties] = nil
     end
     properties.fprExclusionsEditing = false
+    properties.fprPostProcessingApplicationEnabled = false
 end
 
 function Dialog.startDialog(properties)
@@ -227,13 +229,28 @@ function Dialog.postProcessingSections(f, properties)
                 { title = 'Finder / Explorerで保存先を表示', value = 'reveal' },
                 { title = '指定したアプリケーションで開く', value = 'open_application' },
             } },
-            f:static_text { title = '「指定したアプリケーションで開く」で使用するアプリ', width_in_chars = 65 },
-            f:edit_field { value = bind 'fprPostProcessingApplication', immediate = true, width_in_chars = 65 },
-            f:push_button { title = 'アプリケーションを選択…', action = function()
-                local paths = dependencies.dialogs.runOpenPanel { title = '書き出したJPEGを開くアプリケーション',
-                    canChooseFiles = true, canChooseDirectories = false, allowsMultipleSelection = false, fileTypes = { 'app', 'exe' } }
-                if paths and paths[1] then properties.fprPostProcessingApplication = paths[1] end
-            end },
+            f:row {
+                fill_horizontal = 1,
+                spacing = f:control_spacing(),
+                f:edit_field {
+                    value = bind 'fprPostProcessingApplication',
+                    enabled = bind 'fprPostProcessingApplicationEnabled',
+                    immediate = true,
+                    width_in_chars = 40,
+                    fill_horizontal = 1,
+                },
+                f:push_button {
+                    title = '選択…',
+                    enabled = bind 'fprPostProcessingApplicationEnabled',
+                    action = function()
+                        if not properties.fprPostProcessingApplicationEnabled then return end
+                        local paths = dependencies.dialogs.runOpenPanel { title = '書き出したJPEGを開くアプリケーション',
+                            canChooseFiles = true, canChooseDirectories = false, allowsMultipleSelection = false,
+                            fileTypes = { 'app', 'exe' } }
+                        if paths and paths[1] then properties.fprPostProcessingApplication = paths[1] end
+                    end,
+                },
+            },
             f:static_text { title = '保存とC2PA処理に成功した最終JPEGだけを渡します。保存先の表示はフォルダーごとに1回です。キャンセル時は後処理を実行しません。', width_in_chars = 65, height_in_lines = -1 },
         },
     }
