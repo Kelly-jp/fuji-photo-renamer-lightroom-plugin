@@ -22,6 +22,8 @@ main向けのPRとmainへのpushでは、`Release preflight`が実リポジト�
 
 Actionは確認済みの完全コミットSHAで固定しています。更新時は公式リポジトリの対応タグと変更内容を確認して差し替えます。ランナーは`latest`を使わず、macOSでは`arm64`も明示確認します。Luaのビルドはテスト用です。配布ZIPにテスト用インタープリターを含めません。
 
+ビルド・検証用のNode.jsは26.15.1、Pythonは3.15.3に固定します。GitHub Actions自体が使用するランタイムとは別です。
+
 ## リリースの準備
 
 1. `src/FujiPhotoRenamer.lrplugin/Info.lua`の`major` / `minor` / `revision`を決める。タグとZIP名にはこの3値を使い、`build`は含めない。同じ3値で別の公開物を出さない。

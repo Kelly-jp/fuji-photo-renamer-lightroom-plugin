@@ -59,7 +59,7 @@ Adobe Lightroom ClassicからJPEGを書き出す際に、撮影日時・カメ�
 
 ## ビルド方法
 
-Node.js 20以上とPython 3.9以上を用意し、リポジトリのルートで実行します。
+Node.js 20以上とPython 3.9以上を用意し、リポジトリのルートで実行します。CIではNode.js 26.15.1とPython 3.15.3を使用します。
 
 ```sh
 node scripts/package.mjs --platform all

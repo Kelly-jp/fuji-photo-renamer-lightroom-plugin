@@ -22,10 +22,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5 (node24)
         with:
-          node-version: '24'
+          node-version: '26.15.1'
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6 (node24)
         with:
-          python-version: '3.12'
+          python-version: '3.15.3'
       - name: Validate tag, main ancestry and release notes
         env:
           RELEASE_TAG: ${{ github.ref_name }}
@@ -82,10 +82,10 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5 (node24)
         with:
-          node-version: '24'
+          node-version: '26.15.1'
       - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6 (node24)
         with:
-          python-version: '3.12'
+          python-version: '3.15.3'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (node24)
         with:
           name: release-bundle
@@ -113,7 +113,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5 (node24)
         with:
-          node-version: '24'
+          node-version: '26.15.1'
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7 (node24)
         with:
           name: release-bundle
