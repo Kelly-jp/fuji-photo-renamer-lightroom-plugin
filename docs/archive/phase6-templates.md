@@ -1,5 +1,7 @@
 # Phase 6：テンプレートエンジン
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase6-templates.md)。
+
 ## 範囲と状態
 
 TemplateParser / TokenResolver を純 Lua 5.1 で実装しました。9 トークンとメーカー省略に対応し、既存の統合診断から候補を表示します。macOS の Lightroom 内でトークン展開とメーカー省略が動作したとユーザーから確認報告があります。書き出しは引き続き Phase 1 の `test_<original>.jpg` です。禁止文字・予約名・衝突の処理は Phase 7、テンプレート設定 UI は Phase 8、書き出し統合は Phase 9 に残します。
@@ -25,7 +27,7 @@ local candidate, err = resolver.resolve(parsed, metadata, {
 
 ## 展開と失敗の規則
 
-形式・欠落規則は [トークン仕様](tokens.md) を正とします。日時検証は MetadataResolver の `isValidCaptureDateTime` を再利用し、日時成分を同じ撮影日時から取り出します。オフセット変換・現在時刻への代替はありません。
+形式・欠落規則は [トークン仕様](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/tokens.md) を正とします。日時検証は MetadataResolver の `isValidCaptureDateTime` を再利用し、日時成分を同じ撮影日時から取り出します。オフセット変換・現在時刻への代替はありません。
 
 省略 ON でも、両方のメーカー値とトークンが存在して正規化キーが一致する場合だけ LensMaker を空にします。同じ文字列がモデル名・レンズ名・リテラルにあっても削除しません。欠落と意図的省略は別の一覧にします。
 

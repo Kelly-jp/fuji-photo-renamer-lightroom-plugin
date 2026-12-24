@@ -1,5 +1,7 @@
 # Phase 5：メーカー名の正規化
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase5-manufacturers.md)。
+
 ## 状態と範囲
 
 2026-10-09、ユーザーの Phase 5 開始指示で `core/ManufacturerNormalizer.lua` を追加しました。SDK、ExifTool、I/O に依存せず、メーカー文字列から比較キーと表示名を作ります。元の Metadata は変更しません。テンプレート、メーカー出力の省略、本番 UI、書き出し統合は後続 Phase に残します。

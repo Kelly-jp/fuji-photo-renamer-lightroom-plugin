@@ -1,5 +1,7 @@
 # Phase 3：メタデータ入力ファイルの探索
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase3-metadata-sources.md)。
+
 ## 状態と範囲
 
 2026-10-09、ユーザーの Phase 3 開始指示により実装しました。Phase 2 の macOS 診断メニュー・XMP FilmSim 取得はユーザー報告で確認済みです。Windows 等の残課題は継続します。

@@ -1,274 +1,102 @@
-# テストと技術検証
+# テスト
 
-## 現在の状態
+自動テストとLightroom Classic実機検証を区別して扱います。Luaのテストや配布ZIP検査が成功しても、Lightroom Classicの実機動作すべてを確認したことにはなりません。
 
-0.12.0はLua 5.1とLightroom SDKで動作します。Lua単体、SDK境界、実ファイル、配布ZIP、Lightroom Classic実機の結果と例外は移行記録にまとめます。[検証結果](sdk-lua-migration.md)
+## リリースの検証結果
 
-## テスト層と配置
+v0.12.0（2026-12-24、コミット `656545a`）の検証結果です。
 
-| 種類 | 配置 | 必須の観点 |
+| 環境・項目 | 結果 |
+| --- | --- |
+| macOS Apple Silicon / Lightroom Classic 16.1 | 実機確認済み（移行時の記録、v0.12.0の利用者動作確認） |
+| macOS CI / Lua 5.1.5 | 734件、20テストファイル合格。共通ZIP展開後のネイティブパイプライン11件も再実行し合格 |
+| macOS CI / Node.js、Python | 配布・リリース補助24件、Pythonテスト40件合格 |
+| Windows x64 CI / Lua 5.1.5 | core 341件、SDK境界305件、計646件・15テストファイル合格 |
+| 配布物 | macOSで生成した1つのZIPを検証。WindowsとRelease作成ジョブでも同じ成果物・SHA-256を照合 |
+| Windows x64 / Lightroom Classic | 実機未検証 |
+
+共通ZIPの動作試験では、JPEG・XMPの取得、命名、JUMBF除去、日本語や空白を含むパス、同名回避、入力不変を確認しました。Windowsではテスト用LuaのUTF-8コードページを明示しています。Lightroom Classic上のWindowsのファイルパス・書き出しUI・実SDKの動作とは異なります。
+
+証拠：[PR #22の事前検証](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/actions/runs/51507482160/attempts/2)、[mainの事前検証](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/actions/runs/51510272611)、[v0.12.0のRelease検証](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/actions/runs/51510527919)、[公開リリース](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/releases/tag/v0.12.0)。
+
+macOSの移行時実機では、X-T6の仮想コピーのFilmSim、前回設定での書き出し、別名化、カタログ取得、C2PAオプションONでの書き出し、キャンセルを確認しました。署名付きC2PA JPEGの除去と画素不変は別のファイル検証です。[実測の詳細](archive/sdk-lua-migration.md#lightroom-classic-実機)
+
+## 自動テストの構成
+
+| 種類 | 主な対象 | 場所 |
 | --- | --- | --- |
-| core 単体 | `tests/core/*_test.lua` | SDK / ExifTool / I/O なし。構文、欠落、型、メーカー、整形、衝突候補。JPEGフィクスチャはハーネスが読み、coreへはバイト列だけを渡す。 |
-| インフラ結合 | `tests/integration/` | 読取範囲、JPEG・XMP・TIFF・RAFの構造、キャンセル、保存競合、所有確認。 |
-| Lightroom 手動 | 結果をこの文書または専用検証記録へ追加 | 設定 UI、プレビュー、複数書き出し、キャンセル、保存先、OS 差。 |
+| core | テンプレート、メタデータの変換・採用、メーカー比較、ファイル名整形、衝突候補、JPEG構造 | `tests/core/` |
+| SDK境界 | SDKのテストダブルによるプレビュー、探索、設定、書き出しフロー、安全な呼び出し順、後処理 | `tests/integration/` |
+| native（macOS） | 実ファイルを使った取得、JPEG/JUMBF、命名保存、入力不変。Lightroom SDKはテストダブル | `tests/integration/` |
+| 配布・リリース | ZIP、ハッシュ、構成、追加ツールなしの動作、版別ノートと添付物の検査 | `tests/` と `scripts/` |
+| 実機 | LightroomのUI、原本・既存出力の保護、書き出し、プリセット、キャンセル、OS依存動作 | 手動確認 |
 
-`fixtures/metadata/` には匿名化した XMP / RAW / JPG 読取 JSON と期待結果を置き、機種・形式・ExifTool バージョン・出典・利用許諾を記録します。実画像は合成または配布許可済みの小さな検証用素材だけを追跡します。個人写真や位置情報付き素材は `fixtures/private/` に置き、コミットしません。テストは順序・現在時刻・外部ネットワークに依存させません。
+## 実行方法
 
-## 振る舞いのテスト
+Lua / luac 5.1とPythonを用意してリポジトリのルートで実行します。スイート一覧は `scripts/run-tests.py` で管理しています。
 
-- TemplateParser: 現行9トークン、リテラル、波括弧エスケープ、不正括弧、未知・廃止トークン、パス指定。
-- MetadataResolver: 項目別の優先順位、部分 XMP、null・空白・型不正、数値判定、採用元、ReadError と Missing の区別、日時の一貫性。
-- ManufacturerNormalizer / TokenResolver: FUJIFILM 別名、異メーカー、未知名、片側欠落、省略 ON/OFF、LensMaker だけのテンプレート、空欄区切り。
-- FilenameSanitizer / CollisionResolver: 日本語、禁止文字、予約名、長さ超過、大小文字、自動拡張子、衝突時だけの連番、同一セッションの重複。Sequenceトークンは廃止済み。
-- インフラ: RAF / DNG、階層モード、複数 RAW / XMP、オフライン元画像、権限不足、破損メタデータ、取得上限、警告、キャンセル。
-- 保存: 同時書き込みによる競合、リンク・別名経由の元画像、コピー失敗、確定保存失敗、清掃時の対象制限。
-- C2PA: ON/OFF、不在、破損、削除失敗、独立した構造検証、画像・ICC / EXIF / XMP の保持。
+```sh
+python3 scripts/run-tests.py --suite core
+python3 scripts/run-tests.py --suite sdk
+```
 
-安全性テストでは元 RAW / JPG / XMP と既存出力の SHA-256 を前後比較します。カタログは専用テスト用を使い、元画像への書き込みがないことを確認します。セッション所有外のファイルを消さないことも検証します。
+macOSの場合は全Luaテストまたはnativeスイートも実行できます。
+
+```sh
+python3 scripts/run-tests.py --shuffle-seed 24
+python3 scripts/run-tests.py --suite native
+```
+
+Luaの明示指定が必要な場合は `--lua /absolute/path/to/lua --luac /absolute/path/to/luac` を使用します。Luaファイルごとに別プロセスで実行し、既定180秒の上限、非ゼロ終了、成功要約欠落を検出します。
+
+Node.jsとPythonの検証：
+
+```sh
+node --test tests/packaging_test.mjs tests/release_test.mjs
+python3 tests/archive_test.py
+python3 tests/run_tests_test.py
+python3 tests/release_download_test.py
+python3 tests/windows_release_test.py
+```
+
+配布ZIPの試験例（macOS、Lua 5.1を指定）：
+
+```sh
+node scripts/package.mjs --output dist/test
+python3 tests/package_native_test.py --lua /absolute/path/to/lua \
+    dist/test/fuji-photo-renamer-lightroom-plugin-0.12.0.zip
+```
+
+バージョンを変更した場合はZIP名を置き換えてください。出力先は空のフォルダーを使用します。
+
+Windows x64のCI向けに、`scripts/test-windows-package.ps1` が固定SHA-256と照合済みのLuaをVisual C++でビルドし、core・SDK境界および展開済みZIPの試験を実施します。[CIとリリースの仕組み](releases.md)
 
 ## 技術検証項目
 
-- [SDKとLuaへの移行の検証](sdk-lua-migration.md#lightroom-classic-実機)にmacOSの実機結果とWindowsの未検証範囲を記録する。
+| 項目 | 合格条件・確認すること |
+| --- | --- |
+| SDK保存先・レンダリング | スキップ、保存失敗、競合、キャンセルを区別し、SDK生成JPEG以外を移動・削除しない。 |
+| 元写真の取得 | 元画像パスを推測せず、移動済み・オフライン・関連候補の曖昧性をエラーにする。 |
+| RAW・XMP・JPEGの取得 | 対応タグ、メタデータの意味・欠落・破損、UTF-8/16、分割XMPを確認する。 |
+| 項目の統合 | 項目別優先順位、カタログ対象項目の取得元固定、仮想コピーのFilmSimの最終名を確認する。 |
+| C2PA / JUMBF | 対象外バイト列、原本、既存出力を保持する。破損、未対応構造、部分書き込み・差し替えでは失敗にする。 |
+| macOS / Windowsの配布 | 共通ZIPの内容・ハッシュ・権限・不要な依存の不在と、展開後の動作を検証する。 |
 
-**技術検証 1・2 の macOS 基本経路にはユーザー報告がありますが、全項目の成立性は未確認です。** 技術検証 1・2 に関わる Phase 1 の実装、資料確認、境界テスト結果は [Phase 1 記録](phase1-lightroom.md) に分離しました。 公式ページの一般的な機能紹介やタグ表だけで合格にしません。実装開始の指示後に最小限の検証を行い、結果に応じて設計を更新します。
+## Lightroom Classicでの手動確認
 
-### 1. Export Service Provider の一時レンダリングと任意保存先
+自動試験が代替できない確認には、個人情報を含まない専用カタログと複製素材を用意してください。
 
-- 問い: 一時レンダリング結果を独自名で任意の書き込み可能フォルダへ保存できるか。
-- 確認: 公式 SDK の Export Service Provider、レンダリング完了、保存先、成功通知、キャンセルの仕様と同梱サンプル。API 名は確認するまで確定しない。
-- 合格条件: 複数 JPEG を独自名で別フォルダへ保存し、上書き禁止・同時衝突・権限不足・キャンセルでも所有外ファイルを変更せず、成功 / 失敗が Classic に正しく表示される。
-- 未成立時: adapter と保存方針を再設計する。通常の OS rename が安全な非上書き保存を保証すると推測しない。
+1. 配布ZIPを新しいフォルダーへ展開、登録して版を確認する。
+2. XMP / RAF / DNG / JPEGの組み合わせと、欠落・曖昧な候補でプレビュー・保存結果を確認する。
+3. カタログ取得のON/OFF、仮想コピー、前回の設定での書き出しの結果を確認する。
+4. 除外文字列、メーカー省略、プリセット保存・復元、標準透かし、後処理の動作を確認する。
+5. 同名出力、キャンセル、読取・保存失敗、C2PAのON/OFFを確認し、元画像・XMP・既存出力の前後SHA-256を比較する。署名付きC2PA素材は許諾済みの複製を使用する。
+6. 日本語、空白、ASCII以外のパスを含む配置、保存先の名前長・パス長、SDKの非上書き契約・リンク・競合の境界を確認する。
 
-### 2. Lightroom API から元画像パスの安全な取得
+各結果にはOS、Lightroom Classicの版、プラグイン版、条件、成功・失敗・未確認を記録します。WindowsのLightroom Classic実機は未検証です。またSDKダブルの試験だけでOSのすべてのファイルシステム・権限条件を保証しません。
 
-- 問い: カタログ内の対象写真から元画像の絶対パスを読み取り専用で取得できるか。
-- 確認: 公式 SDK の写真メタデータ取得仕様、必要なタスク・アクセス制約、仮想コピー、オフライン、スマートプレビュー、移動済み写真。
-- 合格条件: 元 JPG / RAW の正しいパスを得られ、取得不能時は明示的に失敗し、カタログや元画像へ書き込まない。元パスと一時出力の由来を区別できる。
-- 未成立時: 対応条件を限定して明記し、安全に取得できない写真を拒否する。
+## テスト用素材
 
-### 3. RAF のメーカー・機種・レンズ・FilmSim 取得
+追跡する素材は[合成検証用フィクスチャ](../fixtures/metadata/README.md)など、出典と許諾が確認できるものに限ります。個人の写真・位置情報・シリアル番号・編集内容を含む素材をコミットしないでください。基本スイートは実写真を自動探索しません。
 
-- 問い: Luaで RAF から CameraMaker / Camera / LensMaker / Lens / FilmSim を取得できるか。
-- 確認: FujiFilm・EXIF・Composite の公式タグ資料と、X-H2S を含む許諾済み複数機種・レンズの実データ。DNG 変換結果も比較する。
-- 合格条件: 5 項目の対応タグ、表示変換、欠落条件を特定しフィクスチャ化する。LensMake が記録されない場合など、全ファイルで揃うと主張せず対応範囲と欠落を記録する。
-- 未成立時: 欠落項目は仕様どおり表示し、メーカーをカメラから推定しない。必要に応じてサポート範囲を調整する。
-
-### 4. XMP / RAW / JPG の項目別マージ
-
-- 問い: 各形式のタグを共通項目に変換し、項目単位で XMP → RAW → JPG を適用できるか。
-- 確認: 同名の異グループタグ、日時の意味、値の型、部分 XMP、複数候補、MakerNotes の維持。
-- 合格条件: 3 形式へ意図的に異なる値と欠落を設けたケースで期待値と採用元が一致し、上位の欠落だけが下位へフォールバックする。
-- 未成立時: タグ対応表・型変換・候補探索を修正し、データ全体を一括採用する代替にしない。
-
-### 5. 書き出し JPEG の C2PA / JUMBF の安全な削除
-
-- 問い: 新規 JPEG の JUMBF を Luaで削除し、元画像と対象外情報を保護できるか。
-- 確認: JUMBFの分割、長さ、記述ボックス、排他新規作成、リンク、取消し、破損、部分書き込み。独立したバイト比較と画素照合も行う。
-- 合格条件: JUMBF が独立検証でも消え、JPEG がデコードでき、画像データ・ピクセルと対象外の ICC / EXIF / XMP が保持され、元画像ハッシュが不変。失敗時は出力未確定。
-- 未成立時: 削除機能を利用不可と表示し、ON のまま成功扱いしない。
-
-### 6. Windows / macOS の配布
-
-- 対象ZIPを展開し、ソースとの一致、権限、SHA-256、ライセンス、許可リストを検査する。
-- 日本語・空白を含むパスで、命名、衝突、限定されたJUMBFの除去、入力の不変を確かめる。
-- OS別のLightroom Classic実機結果を記録する。Windowsのテスト用Luaで確かめた範囲も記録する。
-
-## 検証記録と追加確認
-
-各項目に、実施日、OS / CPU、Classic / SDK / Lua / ExifTool のバージョン、公式資料の節・API 名、サンプルの場所、手順、期待結果、実測結果、証拠、判定、残課題を記録します。参照資料は [Phase 1 記録](phase1-lightroom.md) の取得元・版・ハッシュを参照してください。第三者の SDK 資料やバイナリはリポジトリへ追加していません。
-
-追加確認は、UI で対象写真を安全に選ぶ方法と非同期プレビュー、設定の永続化、連番順序、タイムアウト時の子プロセス停止、Unicode / パス長、非上書き確定保存の競合防止です。根拠がない部分を推測実装しません。
-
-## 公式資料
-
-- [Adobe Lightroom Classic 開発者ページ](https://developer.adobe.com/lightroom-classic): Lua、書き出しと UI 拡張の概要。
-- [Adobe Developer Console](https://developer.adobe.com/console/servicesandapis): 公式 SDK の取得先。取得したバージョンのリファレンスとサンプルを優先する。
-- [ExifTool タグ資料](https://exiftool.org/TagNames/)、[FujiFilm](https://exiftool.org/TagNames/FujiFilm.html)、[JUMBF](https://exiftool.org/TagNames/Jpeg2000.html)、[インストール](https://exiftool.org/install.html): タグ対応、削除、配布の確認元。
-
-## Phase 1 の自動検証
-
-リポジトリのルートで `lua tests/integration/phase1_provider_test.lua` を Lua 5.1 で実行します。登録、保存先、元パス、レンダリング結果、既存ファイル、コピー失敗、キャンセル、標準保存先、複数元フォルダー、サブフォルダー検証・作成失敗等の 66 ケースを検証します。SDK のダブルはメモリ上で動作し、実写真やカタログへアクセスしません。非上書きコピーの SDK 契約を前提としたエラー処理を確認するだけで、実際の OS / SDK の保証にはなりません。
-
-手動 Integration Test は [専用手順](phase1-lightroom.md#手動検証手順) で行います。macOS 基本経路の確認報告とユーザーの次フェーズ指示に基づき Phase 2 を開始しました。Phase 1 の Windows 等の残項目は継続して記録します。
-
-## Phase 2 の検証
-
-`lua tests/integration/exiftool_read_test.lua /absolute/path/to/exiftool /absolute/path/to/test-copy.RAF` を macOS の POSIX 対応 Lua 5.1 で実行します。実行ファイルと RAF を明示し、個人写真を自動探索しません。今回の全ケースは 83 件成功し、Phase 1 の 66 件も成功しています。
-
-JSON・タグ変換の単体検証に加え、実プロセスの異常終了・タイムアウト・標準エラー、実 ExifTool による合成 JPEG / XMP と許諾済み RAF の読取を確認しました。RAW の SHA-256 と合成 JPEG / XMP のバイト列不変も確認しました。SDK 境界はテスト用 adapter であり、Lightroom 内・Windows の実機成功とは区別します。取得モデル・公式出典・手動ゲートは [Phase 2 記録](phase2-exiftool.md) を参照してください。
-
-### Phase 2 の Lightroom 内での確認報告
-
-2026-10-09、ユーザーが修正対象と同じ XMP を診断メニューで選び、FilmSim の取得成功を報告しました。macOS の診断起動と XMP FilmSim 表示の確認結果として記録します。SDK adapter による自動テストとは区別し、Windows や異常系の実機結果へ一般化しません。[手動確認の詳細](phase2-exiftool.md#macos-の手動確認報告2026-10-09)
-
-## Phase 3 の検証
-
-SDK 境界テスト `metadata_source_resolver_test.lua` は 43 件、macOS の合成配置テスト `metadata_source_resolver_native_test.lua` は 9 件成功しました。3 モード、RAF / DNG、拡張子大小文字、nil、曖昧性、読み取り失敗、ルート、Windows パス文字列、日本語・Unicode 差を確認します。ネイティブテストは入力のバイト列不変も確認します。
-
-Phase 1 の回帰 66 件、Phase 2 の実 ExifTool + 合成入力の回帰 81 件も成功しました（個人 RAF / XMP の任意ケースは未実行）。SDK ダブルによる検証を Lightroom 実機成功と混同しません。手動ゲートと SDK 列挙の仕様は [Phase 3 記録](phase3-metadata-sources.md) を参照してください。
-
-### Phase 3 の Lightroom 内での確認報告
-
-2026-10-09、ユーザーから探索診断が問題なく動作するとの報告を受けました。macOS の基本経路の確認として扱い、各モードのパス・異常系・Windows の個別結果は未確認のままです。[手動確認の詳細](phase3-metadata-sources.md#macos-の手動確認報告2026-10-09)
-
-## Phase 4 の検証
-
-純 core テスト `tests/core/metadata_resolver_test.lua` は 59 件成功。SDK / ExifTool / I/O / 時計を与えず、項目別優先順位、欠落・不正型、0 / false、数値、日時・閏年、読取失敗、provenance と入力不変を確認しました。
-
-macOS の合成データ連携 `metadata_resolver_native_test.lua` は 6 件成功。実 ExifTool の XMP / JPEG と合成 RAW metadata の統合、JPEG フォールバック、バイト列不変、共通診断入口・取消を確認しています。Phase 1 の 66 件、Phase 2 の 87 件、Phase 3 の 43 + 9 件も成功。[手動確認と残課題](phase4-metadata-merge.md)
-
-### Phase 4 の Lightroom 内での確認報告
-
-2026-10-09、ユーザーが DNG の FilmSim を変更して書き出したケースを再確認し、変更後の FilmSim を取得できたと報告しました。macOS の実ケースの解消報告として扱い、具体的なタグ・前後値・他の異常系の証拠とは区別します。[手動確認の詳細](phase4-metadata-merge.md#dng-現像変更ケースの手動確認2026-10-09)
-
-## Phase 5 の検証
-
-`tests/core/manufacturer_normalizer_test.lua` は純 Lua 環境で 32 件成功。既知の表記揺れ、異メーカー、未知メーカー、欠落・不正型、制御文字、Unicode の非推定、元データ不変を確認しました。統合診断の既存連携 6 件にはキー表示・同一判定の確認を追加し成功しています。回帰は MetadataResolver 59、Phase 1 66、Phase 2 合成入力 87、Phase 3 43 + 9 件が成功。[仕様と手動ゲート](phase5-manufacturers.md)
-
-### Phase 5 の手動確認報告
-
-2026-10-09、ユーザーが既存の検証画像でメーカー名を取得できたことを確認しました。表記揺れ・異メーカーに適した実画像がなく、比較判定の個別手動ケースは未確認です。純 core の合成入力テストと区別して記録します。[詳細](phase5-manufacturers.md#手動確認報告2026-10-09)
-
-## Phase 6 の検証
-
-`lua tests/core/template_engine_test.lua` の純 core 64 件が成功。13 トークン、構文・拡張子制約、メーカー省略 ON/OFF・順序・未知メーカー、空欄整理、日時・数値・連番エラー、入力不変を確認しました。SDK / ExifTool / I/O / 時計を与えない環境で実行しています。
-
-既存の macOS 合成連携 6 件には、共通メニューからの候補表示 ON/OFF と元ファイルのバイト列不変を追加しています。回帰は Phase 1 66、Phase 2 87、Phase 3 43 + 9、Phase 4 core 59、Phase 5 core 32 件が成功。macOS の Lightroom 内でトークン展開・メーカー省略の基本動作はユーザー報告で確認済みです。Windows 実機確認は未実施です。[手動手順・残課題](phase6-templates.md)
-
-### Phase 6 の手動確認報告
-
-2026-10-09、ユーザーがトークン展開とメーカー省略の動作を確認しました。全トークン・異常系の個別手動結果と書き出し統合の確認ではありません。[記録と残課題](phase6-templates.md#手動確認報告2026-10-09)
-
-## Phase 7 の検証
-
-`lua tests/core/filename_safety_test.lua` の純 core 76 件が成功。禁止文字・制御文字、空名・予約名・UTF-8・長さ制約、衝突・番号・セッション予約、大小文字・Unicode 比較キー、不正入力・失敗・入力不変を確認しました。テンプレート展開から整形・衝突候補まで、SDK / ExifTool / I/O なしで連携を検証しています。
-
-既存合成連携 6 件には整形・仮想衝突表示と元ファイルのバイト列不変を追加しました。Phase 1〜6 の回帰 366 件と Phase 7 の 76 件、合計 442 件が成功しています。通常名の基本経路はユーザー報告があります。禁止文字を含む実機ケース、実保存先の比較規則・長さ、同時衝突と非上書き確定保存は未検証です。[手動手順と残課題](phase7-filename-safety.md)
-
-### Phase 7 の手動確認報告
-
-2026-10-09、ユーザーが通常のファイル名変更には問題がなさそうだったと報告しました。禁止文字を含む素材がなく、そのケースの実機確認は未実施です。診断候補の基本経路の確認として記録し、実保存への統合・非上書き保証の確認とは区別します。[詳細](phase7-filename-safety.md#手動確認報告2026-10-09)
-
-## Phase 8 の検証
-
-`lua tests/integration/export_dialog_test.lua` の SDK 境界 28 件が成功。既定値と保存対象、復元値保持、即時プレビュー、メーカー省略、RAW 選択、不正テンプレート、C2PA ON の拒否、監視の終了・再表示、他サービスへの禁止理由持ち越し防止、プログラム経由の設定検証を確認しました。Phase 1〜7 の回帰 442 件と合わせて 470 件成功。実機の描画・プリセット保存の検証とは区別します。[SDK 出典・手動ゲート](phase8-export-dialog.md)
-
-### Phase 8 の入力改善検証
-
-初回 UI の基本動作はユーザー報告済みです。追加指示により Extension 廃止・トークンボタン・旧プリセット移行を実装しました。今回の関連テストは UI 31 + テンプレート 64 + ファイル名安全処理 76 + Phase 1 保存 66 + 統合診断 6 = 243 件成功。追加変更の実機確認は未実施です。
-
-### ISO / FocalLength 廃止後の検証
-
-テンプレート core 61、UI 境界 33、ファイル名安全処理 76、保存境界 66 の計 236 件が成功。廃止トークンの拒否、10 個のボタン、修正後の復帰を確認しました。キャレット位置挿入は SDK 14.3 の公開 API を確認できず未実装です。0.7.2.16 の実機確認は未実施です。
-
-## Phase 9 の検証
-
-パイプライン境界 24、非同期プレビュー 11、実 ExifTool と合成ファイルを使う全体経路 4 件が成功。既存 core / SDK 境界 / 合成連携を合わせて 511 件成功しました。XMP の編集 FilmSim、項目別マージ、命名保存、実在候補の別名化、Sequence・設定固定、失敗・キャンセル、旧結果破棄、元 JPEG / XMP とレンダリング結果のバイト列不変を確認しています。
-
-既存 phase1_provider_test は共有ハーネスで現行 adapter を検証する66ケースへ更新しています。ファイル名は過去の安全性回帰として維持し、test_ は明示テンプレートとして使います。OS の大小文字・Unicode 等価性はシミュレーションであり、実機証明ではありません。実 ExifTool のネイティブテストも SDK copy / カタログ / レンダリングはダブルを使います。Lightroom / Windows の実機経路、SDK の競合・部分ファイル・リンク・長さ制限は未確認です。[手動ゲート・出典](phase9-export-integration.md)
-
-### Sequence 廃止後の検証（2026-10-10）
-
-ユーザー指示によりセッション連番を削除し、衝突回避だけへ統一しました。関連テストはテンプレート58、UI34、パイプライン25、実 ExifTool 全体経路4、既存統合診断6、ファイル名安全処理76、保存境界66、非同期プレビュー11の計280件成功。別々の書き出しを3回行った際の番号なし → _001 → _002 と、旧末尾トークン移行・文字としての保持を確認しました。0.8.1.18 の実機確認は未実施です。
-
-### トークン値整形と FilmSim 表示の検証（2026-10-10）
-
-関連テスト305件が成功（テンプレート81、ファイル名安全処理76、保存境界66、既存統合診断6、実 ExifTool 全体経路4、書き出し統合26、非同期プレビュー12、UI34）。20種類の既知 FilmSim 表示、大文字小文字保持、連続空白・前後空白・タブ、記号とテンプレートリテラル保持、元 Metadata 不変を確認しました。実 ExifTool の JPEG/XMP では CLASSIC-Neg の実プレビューと保存名を確認し、入力バイト列は不変です。0.8.2.19 の Lightroom 実機確認は未実施です。
-
-### 前回設定の二重出力対策の検証（2026-10-10）
-
-関連150件が成功（保存境界66、パイプライン32、実 ExifTool 全体経路6、UI34、非同期プレビュー12）。最終フォルダーへ生成された SDK JPEG の転送、最終名一致時の余計な番号防止、既存出力不変、設定更新の再適用、復元情報不足の拒否、生成 JPEG の読取元除外を確認しました。ネイティブテストの移動は SDK ダブルであり、実 Lightroom の移動契約・前回設定のキャッシュ挙動の証明ではありません。実機再確認は未実施です。
-
-### 修正後の手動確認報告（2026-10-10）
-
-ユーザーがトークン整形後のファイル名を良好と報告し、続いて前回設定での二重出力対策の修正後も問題なさそうと報告しました。今回の macOS 基本経路の確認として記録し、ハッシュ・競合・別ボリューム・Windows の確認とは区別します。
-
-## Phase 10 の検証
-
-JPEG構造・保持の純core13件、C2PAネイティブ14件（実JPEGの任意ケース1件を含む）、全体のON/OFF・キャンセル・失敗・清掃を検証しました。許諾済み実JPEGはJUMBFが消え、非JUMBF全バイト・独立Pillowデコード画素が一致し、入力SHA-256は不変でした。個人写真・実メタデータ・絶対パスはコミットしていません。Pillowは検証環境だけの依存です。
-
-全体回帰は575件成功。SDKの所有・移動・削除はテストダブルで、Lightroom / Windows実機、ハードリンク・競合の証明とは区別します。Windows runnerは既存の停止確認処理を共用し、未確定時に清掃しません。[仕様・出典・手動確認](phase10-c2pa.md)
-
-### Phase 10 の手動確認と残確認事項（2026-10-11）
-
-ユーザーが削除・表示/色/画像内容/対象外メタデータ保持・前回設定の書き出しを確認しました。SHA-256差分は通常書き出しJPEGとプラグイン書き出しJPEG（_001付き）の比較と判明し、元画像変更の報告ではありません。JUMBF削除後の出力には同じハッシュを要求しません。既存の元RAW/JPG/XMP・OFF出力について同一パスの書き出し前後ハッシュ不変は、今回の実機確認では未実施です。
-
-削除ONの通常操作と前回設定操作による2出力を実ファイルで比較しました。6240×4160のRGB画素・JPEG圧縮画像データ・APP1以外のセグメントは一致し、JUMBFは両方とも未検出です。EXIF/XMPの日時と文書・インスタンス識別子（履歴分を含む）の差がファイル全体のSHA-256差分を説明します。読取比較前後の両入力バイト列は不変でした。再レンダリング間のハッシュ一致を合格条件にせず、元画像の同一パスの前後不変と区別します。
-
-ユーザーはWindows実機を所有していないため、Windowsの手動検証は実施できません。Phase 10の区切りはmacOSの確認結果で判断し、Windows実機確認は後続の検証協力者または環境確保まで保留します。Windowsの実機動作を確認済みとは扱いません。
-
-コミット前の再検証では、Lua 5.1の回帰574件・全Lua構文・差分チェックが成功しました。以前成功した実JPEG削除の任意ケース1件は、許諾済み入力が指定パスに存在しなくなったため今回は再実行できませんでした。合成データの削除・保持・失敗ケースは再検証済みで、以前の575件成功と今回の574件成功を区別します。
-
-## Phase 11 のテスト整備（2026-10-11）
-
-既存必須ケースを現行仕様に照合し、ExportArtifactの所有・参照先・清掃制限28件、MetadataReaderの単独入力・項目別統合・読取失敗・途中キャンセル14件を追加しました。JPEG保持検証にEXIF/XMP/ICCの保持と変更拒否3件、全体経路にC2PA削除後の保存失敗3件を追加しました。製品コードとSDK呼出しは変更していません。
-
-Lua 5.1の622件（17ファイル）を順序seed=11で実行し全件成功、43 Luaファイルの構文も成功しました。実行補助のPython標準unittest14件も成功しています。合計636件です。個人写真の任意ケースはこの件数に含みません。[対応表・制約・手動Integration Test](phase11-testing.md)
-
-ユーザーもLua / luac / ExifToolの絶対パス指定で一括実行し、622件・17/17ファイル成功を報告しました（2026-10-11）。Lightroom手動確認とは区別します。
-
-## Phase 12 の配布検証（2026-10-11）
-
-Windows x64とmacOS Apple SiliconのZIPとSHA-256を生成しました。固定アーカイブの公式ハッシュ、準備済み全ファイルの再検証、単一プラグインルート、対象OSだけの依存、ライセンス保持、実行権限、不要ファイル除外を確認しています。
-
-同梱ExifTool 13.59で既存Lua 622件が成功。Node配布処理17件、Pythonアーカイブ8件、配布ZIPネイティブ6件、既存実行補助14件も成功しました。解凍したプラグインの登録入口とExifToolパス空欄の全体処理8件も再検証しました。SDKはダブルで、Lightroom実機の証明ではありません。
-
-Perl 5.44.0はDarwinのCODESET対処フラグ適用後、公式標準テスト2939ファイル・1,379,419テストがPASS。旧候補とフラグ適用前のロケール失敗を無視せず、公式に記載された対処を使用しました。日本語・空白・引用符を含む設置先、外部PATH / Perl設定、書き込み不可設置先、JUMBF限定削除・入力不変を確認しました。WindowsはZIP検査のみで、実行は未検証です。[詳細と手動ゲート](phase12-packaging.md)
-
-Lightroom内の同梱起動では、ユーザーからGatekeeperが`perl`の起動を拒否したとの報告がありました。配布元はad-hoc署名のみでDeveloper ID / 公証がなく、一般配布の起動ゲートは未成立です。Appleの個別許可手順を案内し、許可後の動作結果は未確認として残します。[起動拒否の記録](phase12-packaging.md#gatekeeperによる起動拒否2026-10-11)
-
-### ad-hoc署名の追加（2026-10-23）
-
-ユーザー指示によりパッケージ組立時の明示的なad-hoc署名を追加しました。Node配布テスト20件と実ZIPテスト7件が成功。全ネイティブモジュールとPerlの署名・厳密検証、署名後の変更拒否、manifestの署名後ハッシュ、準備キャッシュ不変を確認しました。今回Lua 5.1の一時環境は消失しており、SDK境界8件は再実行できていません。以前の622件の成功記録を今回の実行結果とは扱いません。Gatekeeper通過・Lightroom実機は結果待ちです。
-
-## 除外文字列・透かし・後処理（2026-10-23）
-
-Lua 5.1.5を`.cache/lua-build/`へ再構築し、公式SHA-256を照合しました。既存回帰と追加51件を合わせて673件・19ファイルが成功（seed=24）、全47 Luaファイルの構文も成功しました。追加は除外core23件、後処理境界12件、UI5件、保存経路10件、実ExifTool経路1件です。
-
-Node配布20件、Pythonアーカイブ8件・実行補助14件・実ZIP7件も成功。解凍した0.10.0.24の登録入口を使う実ExifTool経路9件も成功し、PureRAWの元名を削除してからテンプレートを適用すること、C2PA処理後の最終パスだけを渡すこと、入力JPEG不変を確認しました。アプリ起動・Finder表示はSDKダブルで、実際には起動しません。透かしの画像・プリセット復元・複数行/アプリ選択UI・Windowsは手動検証へ分離します。[仕様・API根拠・手動手順](filename-cleanup-export-options.md)
-
-### Return対策と完了通知の抑止（0.10.1.25）
-
-Lua回帰680件が成功（seed=25）。編集中のLR_cantExportBecause、編集完了とエラー維持、改行ボタン、編集状態の非永続化を4件追加しました。情報ダイアログを正常成功・C2PA/後処理成功・スキップ時に出さない3件を追加し、警告・失敗は従来どおり報告することも確認しています。Returnの実キー操作とLightroomのボタン状態は実機結果待ちです。
-
-技術検証項目（2026-10-24）：Enter単独でキャレット位置へ改行する変更は未実装です。ユーザー指示により末尾追加ボタンを削除し、MacのOption＋Returnを案内する方針へ変更しました。SDK 14.3の公開入力プロパティではキー動作を変更できず、既定ボタンの無効化は改行挿入を意味しません。macOSのOption＋Returnによる改行は、当該Lightroom入力欄でユーザーが実機確認済みです。WindowsはAdobe Communityの開発者報告に基づきCtrl＋Jを案内していますが、当該入力欄での実キー操作は未検証です。UI境界テストは改行ボタンの検証を、ボタン削除と操作案内の表示確認へ置き換えます。詳細は`filename-cleanup-export-options.md`を参照してください。
-
-変更後のUI境界テスト43件と、変更したLuaファイルのLua 5.1構文検証が成功しました。
-
-WindowsのCtrl＋J案内追記後もUI境界テスト43件が成功しました。これは案内表示の確認であり、Windows実機のキー入力検証ではありません。
-
-マージ前の最終回帰：トークン1行配置・後処理見出し・改行案内の変更を含むLua 680件・19ファイルが成功（seed=26）、47 Luaファイルの構文チェックも成功しました。配布スクリプト20件、Pythonアーカイブ8件、実行補助14件が成功しました。Windows実機のキー操作や後処理の確認は含みません。
-
-## 終了ダイアログの廃止（0.10.2.26）
-
-SDK境界269件・8ファイル、実ExifTool書き出し経路9件が成功し、47 Luaファイルの構文チェックも成功しました。保存成功時のメタデータ警告・後処理失敗をダイアログではなくログへ渡すこと、保存失敗をLightroomへ通知しても集計ダイアログを出さないこと、開始前の重大エラー通知を維持することを確認しました。ログ呼び出しの検証はSDKダブルを使い、実Lightroomのログファイル生成とWindows動作は未確認です。
-
-表示名変更を含むマージ前の全回帰もLua 680件・19ファイル成功（seed=27）、Node配布テスト20件成功でした。
-
-## Release下書きの自動化
-
-ワークフローは`release.yml`、手順は[GitHub Release作成](releases.md)を参照してください。2026-10-24のローカル検証では以下が成功しました。
-
-- actionlint 1.7.12によるワークフロー検証（shellcheckは未導入のため無効）、Ruby標準YAMLによる構文解析。
-- リリースの版・ノート・添付物検証16件、既存Node配布20件、Windowsペイロード整合性の移植可能なPythonテスト5件。
-- アーカイブ8件、Lua実行補助14件、実OS別ZIP・同梱macOSランタイムの検証7件。
-- ワークフローと同じ手順でSHA-256検証済みLua 5.1.5を再ビルドし、Lua 680件・19ファイル成功（seed=28）、47 Luaファイルの構文成功。解凍した実macOS配布物でのExifTool全体経路9件も成功。
-- 両OSの実ZIPとチェックサムを新しい添付物検証関数で確認。CHANGELOGに対象版がない場合はprepareコマンドが失敗し、ノートを作らないことを確認。
-
-macOSの配布物は既存の0.10.2 ZIPを再利用し、Windows ZIPは検証済みキャッシュから新規生成しました。今回の検証は新規GitHubランナーでのPerl全ビルドを再実行した結果ではありません。GitHub上のジョブ連携・トークン権限・Release下書き作成、Windows上の実ExifTool起動は未実施です。これらはmainへ導入して初回タグを実行した際に確認します。タグpush、GitHub Release作成・公開は今回行っていません。
-
-## 初回Release事前検証の修正
-
-v0.10.2の失敗ログで、対象版のCHANGELOG欠落によりprepareが終了コード1で停止したことを確認しました。0.10.3.27と版別ノートを用意し、ローカルのprepare成功を確認しました。エラーの具体化と実リポジトリの版・ノート整合性の回帰を追加し、Nodeリリース18件・配布20件が成功。Info.luaのLua 5.1構文と、2つのワークフローのactionlint検証も成功しました。元のタグの再実行ではこの修正を反映できないため、新タグでの全体確認は未実施です。
-
-## Windows起動・Actionsランタイム・HTTPS取得の修正
-
-v0.10.3のmacOS GitHubランナーではPerlの新規configure/build/test/install、Lua 680件、実ZIP7件、解凍したプラグインの実ExifTool経路9件が成功しました。Windowsの日本語設置パスでDLL探索が失敗したため、原版バイナリを保持したままPowerShellで既存の短縮パスを利用する修正を行いました。PR #18のWindowsジョブでは日本語設置先・作業先・写真からの版取得・JPEG読取・入力不変が成功しました。8.3短縮名が使えない環境とLightroomのWindows UIは未検証です。
-
-各公式Actionの固定コミットのaction.ymlを確認し、実行ランタイムがnode24の版へ更新しました。Node.js 24のmacOSにもHTTP解析エラーが再現したため、ReleaseとWindows事前チェックの取得を共通Python標準HTTPSへ統一しました。ダウンロード回帰8件、Windowsランナー/整合性7件、Nodeリリース18件・配布20件、actionlintがローカルで成功。共通HTTPSによるRelease全体の結果はv0.10.5タグで確認します。
-
-## v0.10.5のGitHub全ジョブ成功
-
-2026-10-24、[Release実行40091716417](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/actions/runs/40091716417)が全3ジョブ成功しました。共通HTTPS取得、macOSの新規Perlビルド・標準テスト、Lua 680件、実ZIP検証と解凍済みプラグイン経路、Windows実ランナーの日本語パス検証、artifact転送、Release下書き作成を通過しました。公開はしていません。
-
-Releaseに添付された4ファイルを再取得し、新しい添付物検証関数でSHA-256・版・ノート・未公開状態を再確認しました。build / windows-smoke / releaseの全チェック注釈を取得し、Node.js 20非推奨警告がないことを確認しました。残る実機制約は`releases.md`を参照してください。
+旧版でのケース別検証結果、ExifTool比較、Windowsの旧依存ランタイムなどの検証経緯は[履歴資料](archive/README.md)に保存しています。

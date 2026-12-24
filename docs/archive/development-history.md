@@ -1,8 +1,10 @@
 # 段階別の開発・検証経緯
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/development-history.md)。
+
 READMEから移したPhase 1〜10の説明です。各段階での対象範囲や制約を振り返る記録であり、現在のインストール手順ではありません。「未統合」「同梱物なし」「固定test_命名」などの説明は、その段階の状態を表します。記載されたバージョン番号は移動前のREADMEの値を保持しており、各Phaseの当時の版を示すものではありません。
 
-現在の利用・ビルド手順は[README](../README.md)、設計と各Phaseの詳細記録は[ドキュメント一覧](README.md)を参照してください。Phase 11・12の経緯も一覧から参照できます。
+現在の利用・ビルド手順は[README](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/README.md)、設計と各Phaseの詳細記録は[ドキュメント一覧](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/README.md)を参照してください。Phase 11・12の経緯も一覧から参照できます。
 
 ## Phase 1 の検証記録（旧版）
 

@@ -1,131 +1,74 @@
 # アーキテクチャ
 
-## 方針と依存方向
+Fuji Photo Renamerの実行時処理はLightroom Classic SDKとLua 5.1で構成します。メタデータ取得、ファイル名生成、JUMBF除去、保存、後処理を分け、ファイルを扱う境界を明確にします。
 
-KISS、YAGNI、DRY を優先し、小さな Lua モジュールと明示的な入力・戻り値で構成します。汎用プラグイン基盤、DI コンテナ、イベントバスは導入しません。この文書は責務の設計であり、SDK API の呼び出し仕様ではありません。
+## 構成と依存方向
 
 ```text
-ui/ExportDialog ───────────────> core（プレビュー）
-lightroom/ExportServiceProvider > core（命名・解決）
-lightroom/ExportServiceProvider > infrastructure（取得・保存）
-infrastructure ───────────────> core / SDK / Lua IO
-core ─────────────────────────> 純粋な Lua データのみ
+Info.lua
+  └─ ExportServiceProvider.lua             SDK登録入口・依存の接続
+      ├─ ui/ExportDialog.lua               設定・プレビュー
+      ├─ lightroom/ExportServiceProvider.lua 書き出し手順
+      ├─ MetadataLoader.lua                 メタデータ解析の接続
+      ├─ infrastructure/                  SDKとファイルI/O
+      └─ core/                            純Luaの値処理
 ```
 
-core は Lightroom のオブジェクト、プロセス、実ファイルパスへのアクセスを持ちません。adapter が入力を普通のテーブルに変換します。SDK の詳細は adapter、UI 構築、SDK を使うインフラ境界に限定します。
+coreはSDK、実ファイルI/O、OSプロセスに依存しません。インフラとSDKの接続部分が普通のLuaテーブルやバイト列へ変換し、coreへ渡します。ルートの登録入口はSDKモジュールを読み込み、各モジュールには必要な依存だけを引数で渡します。
 
 ## モジュールの責務
 
-| 層 / モジュール | 責務 | 入力 → 出力 |
-| --- | --- | --- |
-| core / TemplateParser | 固定トークン構文の検証と分解 | テンプレート → リテラル・トークン列または構文エラー |
-| core / TokenResolver | 型付き項目の表示化、メーカー省略、区切り整理 | トークン列・項目・設定・連番 → 候補名または欠落エラー |
-| core / ManufacturerNormalizer | 既知別名を正規化して比較 | メーカー文字列 → 比較キー・表示名 |
-| core / MetadataResolver | XMP → RAW → JPG の項目別採用 | 各入力の項目テーブル → 解決値・採用元・欠落一覧 |
-| core / FilenameSanitizer | OS 共通の禁止名・文字・長さ規則 | 候補名・制約 → 安全な名前またはエラー |
-| core / CollisionResolver | 衝突候補名を決定 | 安全な名前・既知使用名・試行番号 → 次の名前 |
-| infrastructure / FileMetadata / TiffReader / JpegMetadata / XmpReader | JPEG・RAF・DNG・XMPの対象タグを読み取る | 読取パス → タグ・診断 |
-| core / MetadataTags | 取得したタグを命名用の項目とFilmSim IDに変換 | タグ → 項目・採用元 |
-| infrastructure / ExportArtifact | SDK生成物の所有確認とJUMBF除去用の作業コピー | 書き出し結果 → 検証済みの作業コピー |
-| infrastructure / MetadataSourceResolver | 元画像に対応する XMP / RAW / JPG の探索 | 元パス・探索設定 → 候補パス・曖昧性 |
-| infrastructure / FileSystem | 実体同一性、所有ファイル、作業コピー、非上書き保存、清掃 | パス・セッション所有記録 → 結果 |
-| ui / ExportDialog | 設定入力、検証表示、プレビュー、処理状態 | ユーザー入力 → 設定 |
-| lightroom / ExportServiceProvider | SDK 登録、レンダリング待ち、処理順序、成功・失敗通知 | SDK 書き出しコンテキスト → セッション結果 |
+| モジュール | 責務 |
+| --- | --- |
+| `Info.lua` | SDK宣言、プラグインの名称・版、書き出しと診断メニューの登録 |
+| `ExportServiceProvider.lua` | SDK接続とモジュールの読み込み |
+| `ui/ExportDialog.lua` | 設定検証、プリセット、プレビュー、後処理UI |
+| `lightroom/ExportServiceProvider.lua` | 設定の固定、レンダリング待ち、各写真の命名・保存・通知 |
+| `MetadataLoader.lua` | メタデータ解析に必要なモジュールの接続 |
+| `infrastructure/MetadataSourceResolver.lua` | 対応するXMP / RAW / JPG候補の探索・曖昧性検査 |
+| `infrastructure/MetadataReader.lua` | テンプレートに応じたファイル・カタログの取得と項目統合 |
+| `infrastructure/FileMetadata.lua` | 読み取り専用ファイル、範囲・読取量・回数の検証 |
+| `infrastructure/JpegMetadata.lua` / `TiffReader.lua` / `XmpReader.lua` | JPEG、RAF、DNG、XMPの対象タグ解析 |
+| `core/MetadataTags.lua` | タグから命名項目とFilmSimの判定 |
+| `core/MetadataResolver.lua` | 入力元の項目単位の採用・有効値検査 |
+| `core/TemplateParser.lua` / `TokenResolver.lua` | テンプレート構文と命名候補の生成 |
+| `core/ManufacturerNormalizer.lua` / `FilenameExclusions.lua` | メーカー比較と元名からの文字列除外 |
+| `core/FilenameSanitizer.lua` / `CollisionResolver.lua` | ファイル名整形と衝突時の次候補 |
+| `infrastructure/ExportArtifact.lua` / `core/JpegIntegrity.lua` | SDK生成物の所有確認とJUMBFを除いた作業JPEG、対象外のバイト列検証 |
+| `infrastructure/FileSystem.lua` | 入力パス保護、保存先の解決、非上書き保存 |
+| `infrastructure/ExportPostProcessing.lua` | 成功した最終JPEGだけを標準SDKで表示、指定アプリへ渡す |
 
-タグ名・採用元は `MetadataTags` と `MetadataResolver` で保持する。XMPのXML解析はSDKのLrXmlを使い、バイナリの範囲・TIFFディレクトリとJPEGマーカーはLuaで検証する。
+診断メニューは `Phase2Diagnostic.lua` と関連する診断モジュールから現行のLua解析を呼び出します。名称にPhase番号が残っていますが、旧ExifToolを使用する入口ではありません。
 
 ## 書き出しフロー
 
-1. 設定とテンプレートを検証し、取得が必要な項目を決める。
-2. SDKのレンダリング完了を待ち、元画像と今回の出力を照合する。
-3. 関連入力を探索し、必要に応じてファイルまたはカタログから情報を取得する。FilmSimに限り、今回の出力JPEGの既知の現像プロファイルを優先する。
-4. テンプレートを展開して整形する。削除ONでは、所有する生成JPEGのJUMBFを除いた作業コピーを新規作成し、対象外のバイト列とJUMBFの残存を検証する。
-5. 既存ファイルとの衝突を避けて、SDKの非上書き移動で保存する。保存済みパスだけを後処理に渡す。キャンセル・失敗時は所有を確認できる作業ファイルだけを清掃する。
+1. プリセットから設定を読み、テンプレートを検証して、必要な取得項目を特定する。
+2. Lightroomの標準保存先・ファイル設定・透かしを利用し、SDKのレンダリング完了を写真ごとに待つ。
+3. カタログの元画像パスを基準に関連入力を探索する。元のRAW、JPG、XMPと今回の生成JPEGを区別する。
+4. 必要に応じてファイルまたはカタログから項目を取得する。FilmSimに限り今回の生成JPEGの既知の現像プロファイルを優先する。
+5. 元名から除外文字列を削除し、トークン展開・ファイル名整形で候補名を決める。
+6. C2PA除去ONの場合、SDK生成JPEGを検証してJUMBFを除いた新規作業ファイルを作成し、対象外のバイト列とJUMBF残存を確認する。
+7. 保存先の候補を確認して衝突を回避し、SDKの移動処理で最終名に保存する。既存ファイルを上書きしない。
+8. 保存できたJPEGだけを後処理へ渡す。キャンセル、失敗時に所有を確認できる作業ファイルだけを処理する。
 
-## プレビューと失敗処理
+元画像名の除外は関連ファイル探索に影響しません。書き出しJPEGが最終名と同じパスにSDKによって生成済みの場合は、その生成JPEGに不要な番号を追加しない経路を持ちます。
 
-プレビューも同じ core のパイプラインを使います。取得は UI をブロックしない方式を SDK で確認し、連続編集時は古い結果を破棄します。書き出し開始時に再取得して入力を固定し、プレビューとの差を報告できるようにします。
+[メタデータ取得仕様](metadata-resolution.md)・[ファイル名のルール](tokens.md)・[JUMBF除去の安全境界](c2pa.md)
 
-Missing（項目欠落）と ReadError（読取失敗）を区別します。読み取り失敗を欠落として隠しません。削除 ON で削除失敗なら完成ファイルを公開しません。キャンセルでは新規処理を止め、既に確定した出力は残し、未確定の所有作業ファイルを清掃します。失敗は写真単位で記録し、全体成功と誤表示しません。
+## プレビュー、エラー、後処理
 
-## 開発履歴
+プレビューには同じ命名・取得処理を使い、要求が更新された場合は古い結果を採用しません。プレビューは選択写真を対象とするため、書き出し時は各renditionから元画像を取得し直します。
 
-以下は各Phaseの実装時点の記録。最新の取得元・制限は移行記録を参照。[SDKとLuaへの移行](sdk-lua-migration.md)
+入力の欠落と読み取りエラーは区別します。C2PA除去ONで検証が失敗した場合は出力を確定しません。キャンセルは新規処理を止め、確定済みの出力は保持します。失敗は写真単位でLightroomへ通知し、保存後のメタデータ警告や後処理エラーはログに記録します。
 
-## Phase 1 の実装上の限定
+元の標準後処理欄はカスタムExport Service Provider向けに公開されていないため、独自設定欄で `LrShell.revealInShell` と `LrShell.openFilesInApp` を使います。任意のシェルコマンドや追加引数を組み立てません。透かしはSDKの標準 `watermarking` 欄に委ね、独自描画しません。
 
-最小 SDK 検証のため、設定 UI と書き出し処理をルートの `ExportServiceProvider.lua` に置きます。これはユーザー指定の最小構成に合わせた一時的な例外です。ExifTool / core の処理を追加せず、製品版の UI 分離は Phase 8、adapter への統合は Phase 9 で行います。
+## SDKと技術資料
 
-`showSections` で標準の `exportLocation` を表示します。`updateExportSettings` で最終保存先設定をセッション用 `phase1Destination` に退避してから、一時レンダリングへ切り替えます。これはユーザーの保存先拡張指示に基づく変更で、元画像フォルダーへ直接レンダリングさせないためです。`updateExportSettings` でも `LR_format = JPEG` と `LR_export_destinationType = tempFolder` を固定し、他サービスの設定混入を防ぎます。`processRenderedPhotos` は SDK が用意するタスクで動き、元パスは読み取りだけ、保存は `LrFileUtils.copy` のみです。元画像・レンダリング結果の移動・削除はせず、一時出力の清掃は Lightroom に任せます。「元の写真と同じフォルダー」は写真ごとの元パスの親を使い、明示的に指定されたサブフォルダーだけ必要時に作成します。
+`Info.lua` はSDK 11.0を宣言しています。この値はLightroom Classic 11.0以上の実機動作を保証するものではありません。検証結果は[テスト](testing.md)に記録します。
 
-SDK 契約の確認と実機での成立性は分けます。特に `copy` の競合時動作、コピー失敗時の部分ファイル、リンクの扱いは実機ゲートに残します。[Phase 1 記録](phase1-lightroom.md)
+- [Adobe配信元のLightroom Classic SDK Guide（2022年版）](https://ioconsolerykerprodcdn.azureedge.net/static/installers/lr/sdk/2022/cross_platform/v13/doc/Lightroom%20Classic%20SDK%20Guide_1655133965.pdf)：Export Service Provider、保存先、コールバック、標準UI・後処理欄制約、Lua互換。
+- Adobe作成のSDK 14.3の[固定参照スナップショット](https://github.com/mingchuno/lightroom-classic-sdk/tree/b3cbd46b716523eb2eb9cf230d440fbecc52e0e5)：LrPhoto、LrTasks、LrExportContext、LrExportSession、LrExportRendition、LrPathUtils、LrFileUtils、LrView、LrShell、LrLogger、LrXml、LrMD5などのSDK API。公開ミラーを参照しており、公式配布ZIPとの同一性は未確認。取得時の詳細とハッシュは[SDK検証記録](archive/phase1-lightroom.md#参照資料の出典)と[UI検証記録](archive/filename-cleanup-export-options.md#sdk根拠)に保存しています。
+- [Adobe XMP仕様](https://developer.adobe.com/xmp/docs/xmp-specifications/)、[RAFの構造資料](https://wiki.freedesktop.org/libopenraw/Fuji_RAF/)、[ExifToolの富士フイルムタグ資料](https://exiftool.org/TagNames/FujiFilm.html)：メタデータ構造と移行検証の参照元です。製品はExifToolを起動しません。
 
-## Phase 2 の境界
-
-単体診断メニュー `Phase2Diagnostic.lua` から `infrastructure/ExifTool.lua` を呼び出します。ExifTool の生タグはラッパー内で camelCase の内部項目へ変換し、採用元と診断は別テーブルに保持します。core は依存しません。OS 別の `ExifToolRead.sh` / `ExifToolRead.ps1` は、SDK にない実行時間制限と出力取得を補う小さなプロセス境界です。汎用 Platform や FileSystem の抽象化は後続の必要性が出るまで作りません。
-
-Phase 1 の書き出しフローは変更せず、探索と読取、テンプレートとタグ名を混在させません。ライセンス・固定版を伴う純 Lua JSON ライブラリの manifest を `third_party/` に置き、SDK の require 制約によりソースはルートの `dkjson.lua` に置きます。検証メニューが絶対パスの loadfile でルートの `ExifToolLoader.lua` を読み込み、この入口が同じ方法で JSON と infrastructure 本体を読み込み、プラグイン専用コンテキストを引数として渡します。ExifTool の配布ペイロードは別扱いとします。[Phase 2 記録](phase2-exiftool.md)
-
-## Phase 3 の境界
-
-`infrastructure/MetadataSourceResolver.lua` は SDK の読取 API だけを使い、元画像と探索方法から `{xmp, raw, jpeg}` を返します。ExifTool、メタデータ、書き出し処理へ依存しません。SDK namespace を初期化引数で渡し、絶対パスの loadfile で読み込みます。根拠は [Phase 3 記録](phase3-metadata-sources.md) に記載しています。
-
-`Phase3Diagnostic.lua` は元画像を選択し 3 モードの探索結果を表示する単体処理です。SDK から起動する共通入口は既存の `Phase2Diagnostic.lua` に限定し、Phase 2 の読取処理は `Phase2MetadataDiagnostic.lua` へ分離します。各処理は絶対パスの loadfile と明示コンテキストで読み込みます。本番の設定 UI・MetadataResolver・全体統合は後続 Phase に残します。フォルダー列挙は呼び出し内で一度ずつ行い、永続キャッシュや汎用 FileSystem 抽象化は追加しません。
-
-## Phase 4 の境界
-
-core の MetadataResolver は SDK・ExifTool・I/O・時計を持たない純粋なテーブル処理です。Phase4Diagnostic のみに探索・読取・統合の検証用手順を組み合わせます。core へは metadata / opaque な採用元だけを渡し、生タグや読取警告の扱いは adapter に残します。
-
-既存共通入口でメタデータ検証方法を選択し、絶対パスで Phase4Diagnostic を読み込みます。これは単体成立性の確認用であり、ExportServiceProvider への全体統合は Phase 9 に残します。[Phase 4 記録](phase4-metadata-merge.md)
-
-## Phase 5 の境界
-
-ManufacturerNormalizer は普通のメーカー文字列だけを受け取り、新しい比較キー・表示名を返します。SDK / ExifTool / I/O / MetadataResolver に依存せず、元の Metadata を変更しません。比較表示だけを既存の統合診断へ追加し、出力の省略は TokenResolver の Phase 6 へ残します。[Phase 5 記録](phase5-manufacturers.md)
-
-## Phase 6 の境界
-
-TemplateParser は文字列を解析し、TokenResolver は解析結果・内部 Metadata・出力コンテキストから候補名を生成します。TokenResolver には純 core の ManufacturerNormalizer と MetadataResolver を明示的に渡し、日時の検証規則を共有します。SDK / ExifTool / I/O / 時計への依存はありません。元 Metadata と解析結果は不変です。
-
-既存 Phase4Diagnostic だけがモジュール読込と写真名取得を行い、固定テンプレートで ON/OFF を表示します。Sequence は仮値、Extension は予定する JPEG の値を明記します。安全なファイル名の確定・保存は後続 Phase の責務です。[Phase 6 記録](phase6-templates.md)
-
-## Phase 7 の境界
-
-FilenameSanitizer は拡張子付き候補から整形済み名前を返し、CollisionResolver は整形済み名と既存名・予約名配列から次の候補を返します。CollisionResolver へ純 core の Sanitizer を渡して候補の長さを再検証します。比較キー関数は OS 境界が用意する純粋な処理です。Unicode の同一性・OS の長さ制限を core 内で推測しません。探索・予約更新・確定保存は adapter / infrastructure の責務として残します。既存診断だけに仮想例を追加し、書き出しフローは変えません。[Phase 7 記録](phase7-filename-safety.md)
-
-## Phase 8 の境界
-
-ui/ExportDialog に設定初期化、observable table の監視、画面要素、サンプルプレビューと検証表示を分離します。provider は絶対パス loadfile で UI と純 core を読み込み、startDialog / endDialog / sectionsForTopOfDialog を委譲します。UI に LrView.bind と純 core を明示的に渡します。新たな SDK namespace に core は依存しません。
-
-exportPresetFields は4個のスカラー設定だけを宣言し、プレビュー・監視状態は保存しません。標準の出力先 UI をそのまま使います。プレビューは即時の純 Lua 計算に限定し、非同期取得・ExifTool を呼びません。設定の検証だけを updateExportSettings でも実施します。processRenderedPhotos の保存処理と既存の元画像保護は変更しません。[Phase 8 記録](phase8-export-dialog.md)
-
-## Phase 9 の接続と保存方針
-
-ルート ExportServiceProvider は SDK 登録と依存接続に限定し、処理を lightroom/ExportServiceProvider へ委譲します。MetadataReader が SourceResolver / ExifTool / 純 core の MetadataResolver を接続します。UI の実写真プレビューと実書き出しはこの同じ取得処理を使い、命名・整形も同じ core を使用します。プレビューは選択写真、保存は rendition の元パスから読むため、対象の同一性を推測しません。
-
-FileSystem は標準保存先、必要なサブフォルダー、元画像群の保護、候補実在確認と SDK copy を担当します。確定名はセッションで予約します。core 内で Unicode 等価性を推測する代わりに、全候補を実保存先で検査します。コピー前の衝突は別名化、コピー後の失敗は部分コピーを隠さないため再試行せずエラーにする方針へ具体化しました。
-
-C2PA OFF の現段階では SDK のレンダリング結果から直接非上書きコピーします。作業コピー・削除対象の所有追跡は Phase 10 に残します。元 RAW / JPG / XMP や不明な部分ファイルの削除 API は追加しません。キャンセルは読取間・保存前で確認し、実行中の ExifTool は既存タイムアウト後に戻る場合があります。[詳細と制約](phase9-export-integration.md)
-
-## トークン表示の追加整形
-
-TokenResolver は内部の FilmSim ID を既知表示名へ変換し、展開する各値だけに空白整理とハイフン化を適用します。ExifTool のタグ名は依存に追加せず、内部 Metadata・採用元は不変です。メーカーの比較を表示文字列の重複削除へ置き換えません。UI と実保存は同じ TokenResolver を呼ぶため、両方に同じ表示が反映されます。ファイル禁止文字・衝突番号は従来の後段で処理します。
-
-## SDK 生成 JPEG の転送方式の更新
-
-前回設定で元名のレンダリング JPEG とコピー後の JPEG が残る報告に対応し、検証した SDK 生成ファイルだけを最終名へ move します。元画像群への移動は拒否し、生成済み最終名の再コピーも行いません。生成 JPEG はメタデータ入力へ取り込まず、最終保存先の退避は再適用可能にします。移動失敗を競合と決めつけて削除・再試行しません。[出典・検証ゲート](phase9-export-integration.md#前回の設定による二重出力への対処2026-10-10)
-
-## Phase 10 の削除境界
-
-ExportArtifact は SDK の型・生成先・元写真と既知入力パスを照合し、内容スナップショットと不透明な所有ハンドルを保持します。ExifTool の削除 API はこのハンドルだけを受け付け、任意ユーザーパスへ書き込みません。-o による新規出力を独立した JpegIntegrity と ExifTool 再読取で確認します。core の検証は文字列だけを扱い、SDK / ExifTool / I/O に依存しません。
-
-元の SDK 生成 JPEG は成功検証後に所有を再確認して取り除き、処理済みコピーを既存 FileSystem で最終名へ移動します。OFF の経路は変更しません。作業コピー清掃は既知の所有ファイルだけで、停止未確認は保持します。[ADR 0001](adr/0001-c2pa-private-output.md)
-
-## Phase 12 の配布境界
-
-配布の取得・SHA-256検証・OS依存の組立はNode.js、アーカイブの安全な展開とZIP生成はPython標準ライブラリに分離します。プラグインの読取・命名・保存APIは変更せず、既存の同梱パスへ実行依存を配置します。macOSはユーザー指示によりApple Silicon専用です。Macランチャーだけが同梱PerlとExifToolを起動し、coreへランタイム・OS依存を持ち込みません。[ADR 0002](adr/0002-bundled-exiftool.md)
-
-## 元名の事前整形と保存後の操作
-
-純coreのFilenameExclusionsが元名のstemを処理し、その値をTokenResolverのoriginalへ渡します。展開後文字列を一括削除する処理にはしません。UIとadapterは同じcoreを使います。
-
-ExportPostProcessingは公開LrShell APIの境界です。adapterが成功保存の最終パスを集め、全画像処理後に指定操作へ渡します。ソースや一時パスを渡さず、例外時は保存成功と区別した警告にします。取消時は実行しません。透かしはSDKの標準レンダリングへ任せます。[SDK根拠・処理順](filename-cleanup-export-options.md)
+第三者のSDK資料や実行ファイルはリポジトリ・配布ZIPに収録しません。設計判断は[ADRと履歴](README.md#設計判断と履歴)を参照してください。

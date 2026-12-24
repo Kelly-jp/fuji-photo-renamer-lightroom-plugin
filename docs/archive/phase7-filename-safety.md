@@ -1,5 +1,7 @@
 # Phase 7：ファイル名安全処理と衝突候補
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase7-filename-safety.md)。
+
 ## 範囲
 
 純 Lua 5.1 の FilenameSanitizer / CollisionResolver を追加しました。SDK・ExifTool・ファイル I/O・時計には依存しません。既存統合診断に整形結果と仮想衝突例を表示します。実フォルダーの衝突調査、保存処理、Phase 1 の固定書き出しルールは変更しません。設定 UI は Phase 8、書き出しへの統合は Phase 9 に残します。

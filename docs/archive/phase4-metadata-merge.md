@@ -1,5 +1,7 @@
 # Phase 4：項目単位のメタデータ統合
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase4-metadata-merge.md)。
+
 ## 状態と範囲
 
 2026-10-09、ユーザーの Phase 4 開始指示で実装しました。`core/MetadataResolver.lua` は普通の Lua テーブルだけを処理し、SDK、ExifTool、ファイル・プロセス I/O、時計に依存しません。Phase 5 のメーカー正規化、テンプレート、書き出しへの統合は追加しません。

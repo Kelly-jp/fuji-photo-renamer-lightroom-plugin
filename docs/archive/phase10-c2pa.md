@@ -1,5 +1,7 @@
 # Phase 10：書き出し JPEG の C2PA / JUMBF 削除
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase10-c2pa.md)。
+
 ## 範囲と状態
 
 `0.9.0.21` で「C2PA / Content Credentialsを削除する」を実装しました。既定OFF。ONは今回生成されたJPEGの作業出力だけからJUMBF全体を除去します。C2PA以外のJUMBFも失われ、再署名・外部マニフェスト・RAW等の形式は対象外です。
@@ -22,7 +24,7 @@ OFFはPhase 9の転送を維持し、削除コマンドや作業コピー生成�
 
 [公式Jpeg2000/JUMBF資料](https://exiftool.org/TagNames/Jpeg2000.html) はJPEGのJUMBFグループ削除に `-jumbf:all=` を指定しています。[公式CLI資料](https://exiftool.org/exiftool_pod.html) は `-o` の新規出力・既存ファイル拒否と、`-overwrite_original`併用時の入力削除を説明しています。
 
-このためバックアップ抑止のために元ファイル書き換えフラグを加えず、`-o`で処理済みコピーを作る方式を採用しました。通常の_originalバックアップは作りません。既存のmacOS/Windows期限付きrunnerを共用し、各コマンドの既定上限は30秒です。失敗・警告・不正JSONを握りつぶしません。詳細は [ADR 0001](adr/0001-c2pa-private-output.md)。
+このためバックアップ抑止のために元ファイル書き換えフラグを加えず、`-o`で処理済みコピーを作る方式を採用しました。通常の_originalバックアップは作りません。既存のmacOS/Windows期限付きrunnerを共用し、各コマンドの既定上限は30秒です。失敗・警告・不正JSONを握りつぶしません。詳細は [ADR 0001](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/adr/0001-c2pa-private-output.md)。
 
 SDK型・destinationPathは固定SDKのLrExportRendition.html、写真パスはLrPhoto.html、コピー/移動/削除/属性はLrFileUtils.htmlで確認しました。[既存SDK出典](phase1-lightroom.md#参照資料の出典)
 

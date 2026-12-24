@@ -1,5 +1,7 @@
 # Phase 11：自動テストと手動Integration Test
 
+> **履歴資料**：当時の実装・検証記録です。旧版の設定やコマンドは現行手順ではありません。[現在の利用・開発手順](../README.md)・[整理前の文書原本](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/blob/656545a864af5ec0c31ef66d7e6cbcf846ad1d48/docs/phase11-testing.md)。
+
 ## 範囲と結果
 
 2026-10-11、Phase 10までの機能を現行仕様へ照合しました。製品Luaコード・SDK API・プラグインバージョンは変更せず、`0.9.0.21`を維持します。外部テストフレームワーク、配布バイナリ、ダウンロード・ZIP生成は追加していません。
