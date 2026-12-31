@@ -38,6 +38,7 @@ jobs:
           node --test tests/packaging_test.mjs tests/release_test.mjs
           python3 tests/archive_test.py
           python3 tests/run_tests_test.py
+          python3 tests/performance_fixtures_test.py
           python3 tests/windows_release_test.py
           python3 tests/release_download_test.py
       - name: Build checksum-verified Lua 5.1 for tests
