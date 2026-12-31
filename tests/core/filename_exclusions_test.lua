@@ -37,4 +37,11 @@ end)
 test('does not accept missing or excessive filename data', function()
     equal(assert(exclusions.apply('photo', '')), 'photo'); assert(not exclusions.apply(string.rep('a', 65537), ''))
 end)
+test('compiled rules are reusable and preserve convergent removal order', function()
+    local apply = assert(exclusions.compile('ab\ncd\nname here'))
+    for _, stem in ipairs { 'acdb', 'name-here_snow', '雪_ab', 'nothing' } do
+        equal(assert(apply(stem)), assert(exclusions.apply(stem, 'ab\ncd\nname here')))
+    end
+    local result, err = apply(string.rep('a', 65537)); equal(result, nil); equal(err.code, 'InvalidExclusions')
+end)
 print(string.format('%d filename-exclusion tests passed.', count))

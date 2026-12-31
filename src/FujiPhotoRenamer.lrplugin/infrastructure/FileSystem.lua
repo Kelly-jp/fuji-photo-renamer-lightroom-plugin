@@ -41,7 +41,7 @@ local function resolveOutputDirectory(destination, originalPath)
     return directory
 end
 
-function FileSystem.save(renderedPath, filename, destination, originalPath, sourcePaths, progress, session)
+function FileSystem.save(renderedPath, filename, destination, originalPath, sourcePaths, progress, session, measure)
     local directory, directoryError = resolveOutputDirectory(destination, originalPath)
     if not directory then return nil, directoryError end
     local renderPath = LrPathUtils.standardizePath(LrFileUtils.resolveAllAliases(renderedPath))
@@ -59,30 +59,52 @@ function FileSystem.save(renderedPath, filename, destination, originalPath, sour
         local created, message = LrFileUtils.createAllDirectories(directory)
         if not created or LrFileUtils.exists(directory) ~= 'directory' then return nil, 'サブフォルダーを作成できません：' .. tostring(message) end
     end
-    session[directory] = session[directory] or {}
-    local occupied, reserved = {}, session[directory]
-    for _ = 1, 10000 do
+    session[directory] = session[directory] or { reserved = {}, nextByName = {} }
+    local state = session[directory]
+    local candidateAt, sequenceError = collisions.sequence(filename)
+    if not candidateAt then return nil, sequenceError.code .. '：' .. sequenceError.message end
+    local start = measure and measure.start()
+    local first = state.nextByName[filename] or 0
+    local externallyOccupied = false
+    local skippedReserved = first > 0
+    local function reserve(name, number)
+        state.reserved[name] = true
+        -- Only skip a contiguous prefix of names reserved in our own session.
+        -- A previously existing external file may have been removed in the meantime.
+        if not externallyOccupied then state.nextByName[filename] = number + 1 end
+    end
+    for number = first, 9999 do
         if progress:isCanceled() then return nil, '書き出しがキャンセルされました。' end
-        local candidate, candidateError = collisions.resolve(filename, {
-            existingNames = occupied, reservedNames = reserved, nameKey = function(name) return name end,
-        })
+        local candidate, candidateError = candidateAt(number)
         if not candidate then return nil, candidateError.code .. '：' .. candidateError.message end
-        local path = LrPathUtils.child(directory, candidate.filename)
-        -- Ask the destination filesystem about every candidate; do not approximate Unicode equivalence in Lua.
-        local existing = LrFileUtils.exists(path)
-        if existing == 'file' and LrPathUtils.standardizePath(LrFileUtils.resolveAllAliases(path)) == renderPath then
-            -- The SDK may have rendered directly to the final name when using Export With Previous.
-            reserved[#reserved + 1] = candidate.filename
-            return path
-        elseif existing then occupied[#occupied + 1] = candidate.filename
+        if state.reserved[candidate.filename] then
+            skippedReserved = true
         else
-            -- Transfer only the validated SDK rendition. Copying would leave a second JPEG outside temp.
-            local moved, message = LrFileUtils.move(renderedPath, path)
-            if not moved then return nil, 'JPEG を保存できません：' .. path .. '\n' .. tostring(message or '原因不明') end
-            reserved[#reserved + 1] = candidate.filename
-            return path
+            local path = LrPathUtils.child(directory, candidate.filename)
+            -- Ask the destination filesystem about every candidate; do not approximate Unicode equivalence in Lua.
+            local existing = LrFileUtils.exists(path)
+            if existing == 'file' and LrPathUtils.standardizePath(LrFileUtils.resolveAllAliases(path)) == renderPath then
+                if measure then measure.finish('name_search', start) end
+                -- The SDK may have rendered directly to the final name when using Export With Previous.
+                reserve(candidate.filename, number)
+                return path
+            elseif existing then
+                externallyOccupied = true
+            else
+                if measure then measure.finish('name_search', start) end
+                -- Transfer only the validated SDK rendition. Copying would leave a second JPEG outside temp.
+                local moveStart = measure and measure.start()
+                local moved, message = LrFileUtils.move(renderedPath, path)
+                if measure then measure.finish('move', moveStart) end
+                if not moved then return nil, 'JPEG を保存できません：' .. path .. '\n' .. tostring(message or '原因不明') end
+                reserve(candidate.filename, number)
+                return path
+            end
         end
     end
-    return nil, '衝突回避の候補数上限に達しました。'
+    local message = '衝突回避の候補数上限に達しました。'
+    -- Preserve the original distinction between an exhausted resolver (some
+    -- session reservations) and 10,000 unsuccessful external probes.
+    return nil, (skippedReserved and 'CollisionLimitReached：' or '') .. message
 end
 return FileSystem

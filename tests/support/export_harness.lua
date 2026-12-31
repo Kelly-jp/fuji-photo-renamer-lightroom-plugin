@@ -106,7 +106,9 @@ local function newHarness(options)
         dialogs = namespaces.LrDialogs, fileUtils = namespaces.LrFileUtils, pathUtils = namespaces.LrPathUtils,
         tasks = namespaces.LrTasks, ui = ui, tokens = tokens, sanitizer = sanitizer,
         exclusions = exclusions, postProcessing = postProcessing,
-        logger = { warn = function(_, message) state.warnings[#state.warnings + 1] = message end },
+        metrics = loadModule('core/PerformanceMetrics.lua'), clock = options.clock or os.clock,
+        logger = { warn = function(_, message) state.warnings[#state.warnings + 1] = message end,
+            info = function(_, message) state.measurements = state.measurements or {}; state.measurements[#state.measurements + 1] = message end },
         reader = {
             readMetadata = function(path, isCanceled)
                 assert(type(isCanceled) == 'function')

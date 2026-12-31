@@ -10,6 +10,7 @@ for _, kind in ipairs { 'static_text', 'edit_field', 'popup_menu', 'checkbox', '
 end
 local namespaces = {
     LrXml = {}, LrMD5 = { digest = function() error('Unexpected digest') end },
+        LrDate = { currentTime = os.clock },
         LrLogger = function() return { enable = function() end, warn = function() end } end,
     LrDialogs = {}, LrShell = {}, LrFileUtils = { exists = function(path) return path == '/Applications/Editor.app' and 'directory' or false end }, LrTasks = {}, LrApplication = {},
     LrPathUtils = { child = function(parent, leaf) return parent .. '/' .. leaf end,
@@ -35,10 +36,10 @@ local function findControl(props, key)
     error('Missing control ' .. key)
 end
 
-test('uses Lightroom standard export location and eight persistent settings', function()
-    equal(provider.showSections[1], 'exportLocation'); equal(#provider.exportPresetFields, 8)
+test('uses Lightroom standard export location and nine persistent settings', function()
+    equal(provider.showSections[1], 'exportLocation'); equal(#provider.exportPresetFields, 9)
     local expected = { fprTemplate = 'string', fprRawSearchMode = 'string', fprOmitDuplicateManufacturer = 'boolean', fprRemoveC2pa = 'boolean',
-        fprExcludedStrings = 'string', fprPostProcessing = 'string', fprPostProcessingApplication = 'string', fprUseCatalogMetadata = 'boolean' }
+        fprExcludedStrings = 'string', fprPostProcessing = 'string', fprPostProcessingApplication = 'string', fprUseCatalogMetadata = 'boolean', fprMeasurePerformance = 'boolean' }
     for _, field in ipairs(provider.exportPresetFields) do equal(type(field.default), expected[field.key]); expected[field.key] = nil end
     equal(next(expected), nil)
 end)
@@ -121,11 +122,11 @@ test('makes sample and actual export behavior explicit', function()
     assert(props.fprExportStatus:find('このテンプレートで保存', 1, true))
 end)
 test('removes observers on close and avoids duplicates on reopening', function()
-    local props, observed = start(); equal(observed(), 8)
-    provider.startDialog(props); equal(observed(), 8)
+    local props, observed = start(); equal(observed(), 9)
+    provider.startDialog(props); equal(observed(), 9)
     provider.endDialog(props, 'cancel'); equal(observed(), 0)
     local preview = props.fprPreview; props.fprTemplate = '{FilmSim}'; equal(props.fprPreview, preview)
-    provider.startDialog(props); equal(observed(), 8); equal(props.fprPreview, 'PROVIA.jpg')
+    provider.startDialog(props); equal(observed(), 9); equal(props.fprPreview, 'PROVIA.jpg')
     provider.endDialog(props, 'changedServiceProvider'); equal(observed(), 0)
     provider.endDialog(props, 'ok'); equal(observed(), 0)
 end)

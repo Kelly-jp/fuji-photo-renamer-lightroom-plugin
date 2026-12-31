@@ -16,7 +16,7 @@ SUITES = {
     "sdk": [
         "export_artifact_test", "export_dialog_test", "export_pipeline_test",
         "export_preview_test", "metadata_reader_test", "metadata_source_resolver_test",
-        "phase1_provider_test", "export_post_processing_test",
+        "phase1_provider_test", "export_post_processing_test", "performance_regression_test",
     ],
     "native": [
         "c2pa_native_test", "file_metadata_native_test", "export_pipeline_native_test",

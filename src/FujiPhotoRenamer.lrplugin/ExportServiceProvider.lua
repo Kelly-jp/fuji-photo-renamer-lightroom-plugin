@@ -5,6 +5,7 @@ local LrTasks = import 'LrTasks'
 local LrView = import 'LrView'
 local LrApplication = import 'LrApplication'
 local LrShell = import 'LrShell'
+local LrDate = import 'LrDate'
 local logger = (import 'LrLogger')('FujiPhotoRenamer')
 logger:enable('logfile')
 
@@ -36,12 +37,13 @@ local exportDialog = loadModule('ui/ExportDialog.lua', {
     bind = LrView.bind, parser = parser, tokens = tokens, sanitizer = sanitizer,
     exclusions = exclusions, postProcessing = postProcessing,
     tasks = LrTasks, dialogs = LrDialogs,
-    readPreview = function(mode, plan)
+    readPreview = function(mode, plan, isCanceled)
+        if isCanceled and isCanceled() then return nil, 'キャンセルされました。' end
         local photo = LrApplication.activeCatalog():getTargetPhoto()
         if not photo then return nil, 'カタログで写真を選択してください。' end
         local original = photo:getRawMetadata('path')
         local result, err = metadataReader.read(original, {
-            photo = photo, plan = plan, mode = mode, reader = reader,
+            photo = photo, plan = plan, mode = mode, reader = reader, isCanceled = isCanceled,
         })
         if not result then return nil, err.code .. '：' .. err.message end
         return { metadata = result.metadata, original = LrPathUtils.removeExtension(LrPathUtils.leafName(original)),
@@ -53,6 +55,7 @@ context.collisions = loadModule('core/CollisionResolver.lua', { sanitizer = sani
 return loadModule('lightroom/ExportServiceProvider.lua', {
     dialogs = LrDialogs, fileUtils = LrFileUtils, pathUtils = LrPathUtils, tasks = LrTasks, logger = logger,
     tokens = tokens, sanitizer = sanitizer, ui = exportDialog,
+    metrics = loadModule('core/PerformanceMetrics.lua'), clock = LrDate.currentTime,
     exclusions = exclusions, postProcessing = postProcessing,
     reader = reader, metadataReader = metadataReader, artifacts = context.artifacts,
     fileSystem = loadModule('infrastructure/FileSystem.lua', context),

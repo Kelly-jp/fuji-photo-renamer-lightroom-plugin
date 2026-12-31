@@ -43,7 +43,11 @@ local function uniqueCandidate(candidates, description)
     return unique[1]
 end
 
-local function resolve(originalPath, rawMode)
+local function resolve(originalPath, rawMode, isCanceled)
+    local function checkCanceled()
+        if isCanceled and isCanceled() then fail('Canceled', 'キャンセルされました。') end
+    end
+    checkCanceled()
     if rawMode == nil then rawMode = 'same_then_parent' end
     if type(rawMode) ~= 'string' or not modes[rawMode] then
         fail('InvalidMode', 'RAW 探索方法が不正です。')
@@ -64,17 +68,44 @@ local function resolve(originalPath, rawMode)
         fail('SourceReadError', '元画像の親フォルダーを解決できません。')
     end
     local stem = pathUtils.removeExtension(pathUtils.leafName(originalPath))
-    local cache = {}
+    local cache, foldedStem = {}, stem:lower()
 
     local function findCandidates(folder, extensions)
         if not folder then return {} end
+        checkCanceled()
         if fileUtils.exists(folder) ~= 'directory' then
             fail('SourceReadError', '探索先フォルダーが存在しません：' .. folder)
         end
         if not cache[folder] then
             local entries = {}
             -- SDK iterators keep a directory handle open until exhausted; do not break early.
-            for path in fileUtils.directoryEntries(folder) do entries[#entries + 1] = path end
+            local entryError, canceled, count
+            count = 0
+            for path in fileUtils.directoryEntries(folder) do
+                count = count + 1
+                if isCanceled and not entryError and not canceled and count % 256 == 0 then
+                    local ok, value = tasks.pcall(function()
+                        if tasks.canYield and tasks.canYield() then tasks.yield() end
+                        return isCanceled()
+                    end)
+                    if not ok then entryError = tostring(value) else canceled = value end
+                end
+                if not entryError and not canceled then
+                    -- Keep only names that can match this stem. A leaf-name error
+                    -- is reported after exhausting the SDK directory iterator.
+                    local ok, name = pcall(pathUtils.leafName, path)
+                    if not ok or type(name) ~= 'string' then
+                        entryError = tostring(name)
+                    elseif name:sub(#stem + 1, #stem + 1) == '.' and name:sub(1, #stem):lower() == foldedStem then
+                        entries[#entries + 1] = path
+                    end
+                end
+            end
+            if entryError then fail('SourceReadError', 'ファイル探索に失敗しました：' .. entryError) end
+            -- Do not exit the iterator early: the SDK closes the handle only
+            -- after normal exhaustion. A stale request skips the remaining lookups.
+            if canceled then fail('Canceled', 'キャンセルされました。') end
+            checkCanceled()
             table.sort(entries)
             cache[folder] = entries
         end
@@ -83,7 +114,7 @@ local function resolve(originalPath, rawMode)
             local candidateExtension = pathUtils.extension(path):lower()
             if extensions[candidateExtension] then
                 local candidateStem = pathUtils.removeExtension(pathUtils.leafName(path))
-                if candidateStem == stem or candidateStem:lower() == stem:lower() then
+                if candidateStem == stem or candidateStem:lower() == foldedStem then
                     local kind = fileUtils.exists(path)
                     if not kind then fail('SourceReadError', '列挙した入力候補が見つかりません：' .. path) end
                     if kind == 'file' then
@@ -134,8 +165,8 @@ local function resolve(originalPath, rawMode)
     return result
 end
 
-function Resolver.resolve(originalPath, rawMode)
-    local ok, result = tasks.pcall(resolve, originalPath, rawMode)
+function Resolver.resolve(originalPath, rawMode, isCanceled)
+    local ok, result = tasks.pcall(resolve, originalPath, rawMode, isCanceled)
     if ok then return result end
     if type(result) == 'table' and result.code then return nil, result end
     return nil, { code = 'SourceReadError', message = 'ファイル探索に失敗しました：' .. tostring(result) }

@@ -36,6 +36,8 @@ try {
 } finally {
     Pop-Location
 }
+python tests/performance_fixtures_test.py
+if ($LASTEXITCODE -ne 0) { throw 'Performance fixture tests failed' }
 foreach ($suite in 'core', 'sdk') {
     python scripts/run-tests.py --suite $suite --lua $lua --luac $luac
     if ($LASTEXITCODE -ne 0) { throw "Lua test failure: $suite" }
