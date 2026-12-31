@@ -66,6 +66,7 @@ function FileSystem.save(renderedPath, filename, destination, originalPath, sour
     local start = measure and measure.start()
     local first = state.nextByName[filename] or 0
     local externallyOccupied = false
+    local skippedReserved = first > 0
     local function reserve(name, number)
         state.reserved[name] = true
         -- Only skip a contiguous prefix of names reserved in our own session.
@@ -76,7 +77,9 @@ function FileSystem.save(renderedPath, filename, destination, originalPath, sour
         if progress:isCanceled() then return nil, '書き出しがキャンセルされました。' end
         local candidate, candidateError = candidateAt(number)
         if not candidate then return nil, candidateError.code .. '：' .. candidateError.message end
-        if not state.reserved[candidate.filename] then
+        if state.reserved[candidate.filename] then
+            skippedReserved = true
+        else
             local path = LrPathUtils.child(directory, candidate.filename)
             -- Ask the destination filesystem about every candidate; do not approximate Unicode equivalence in Lua.
             local existing = LrFileUtils.exists(path)
@@ -99,6 +102,9 @@ function FileSystem.save(renderedPath, filename, destination, originalPath, sour
             end
         end
     end
-    return nil, '衝突回避の候補数上限に達しました。'
+    local message = '衝突回避の候補数上限に達しました。'
+    -- Preserve the original distinction between an exhausted resolver (some
+    -- session reservations) and 10,000 unsuccessful external probes.
+    return nil, (skippedReserved and 'CollisionLimitReached：' or '') .. message
 end
 return FileSystem

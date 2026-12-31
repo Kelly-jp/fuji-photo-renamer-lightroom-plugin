@@ -89,6 +89,32 @@ test('failure or cancellation never reserves a name that was not saved', functio
     stats.canceled = false; equal(save('DSCF.jpg'), '/out/DSCF.jpg')
 end)
 
+test('reservation exhaustion retains the original diagnostic code', function()
+    local _, stats, save = fileSystem(false)
+    for i = 1, 10000 do assert(save('DSCF.jpg')) end
+    local path, message = save('DSCF.jpg')
+    equal(path, nil); equal(message, 'CollisionLimitReached：衝突回避の候補数上限に達しました。')
+    equal(stats.probes, 10000)
+end)
+
+test('all external collisions retain the original diagnostic message', function()
+    local files, stats, save = fileSystem(false)
+    files['/out/DSCF.jpg'] = 'file'
+    for i = 1, 9999 do files[string.format('/out/DSCF_%03d.jpg', i)] = 'file' end
+    local path, message = save('DSCF.jpg')
+    equal(path, nil); equal(message, '衝突回避の候補数上限に達しました。')
+    equal(stats.probes, 10000)
+end)
+
+test('mixed reservation and external exhaustion retains the original diagnostic code', function()
+    local files, stats, save = fileSystem(false)
+    for i = 1, 9999 do assert(save('DSCF.jpg')) end
+    files['/out/DSCF_9999.jpg'] = 'file'
+    local path, message = save('DSCF.jpg')
+    equal(path, nil); equal(message, 'CollisionLimitReached：衝突回避の候補数上限に達しました。')
+    equal(stats.probes, 10000)
+end)
+
 local function scanner()
     local files, entries, stats = { ['/photos'] = 'directory' }, {}, { scanned = 0, stemCalls = 0 }
     local function add(path, kind) entries[#entries + 1] = path; files[path] = kind or 'file' end
