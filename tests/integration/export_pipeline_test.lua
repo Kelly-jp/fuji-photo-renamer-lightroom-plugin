@@ -338,7 +338,7 @@ test('records aggregate anonymous performance only when enabled', function()
     h.run()
     assert(#h.copies == 1 and next(h.errors) == nil)
     local summary = assert(h.measurements[1])
-    assert(summary:find('total=1 saved=1 failed=0 skipped=0 canceled=false', 1, true))
+    assert(summary:find('selected=1 saved=1 failed=0 skipped=0 canceled=false', 1, true))
     for _, stage in ipairs { 'render_wait', 'source_search', 'source_raw', 'render_metadata', 'naming', 'save', 'name_search', 'move', 'total' } do
         assert(summary:find(stage .. '=1/', 1, true), stage)
     end

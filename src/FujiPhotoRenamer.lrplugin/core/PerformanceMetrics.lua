@@ -24,7 +24,7 @@ function Metrics.new(clock)
     end
 
     function record.summary(total, saved, failed, skipped, canceled, c2pa)
-        local parts = { string.format('FPR performance: total=%d saved=%d failed=%d skipped=%d canceled=%s c2pa=%s',
+        local parts = { string.format('FPR performance: selected=%d saved=%d failed=%d skipped=%d canceled=%s c2pa=%s',
             total, saved, failed, skipped, tostring(not not canceled), tostring(not not c2pa)) }
         for _, stage in ipairs(stages) do
             local value = values[stage]
