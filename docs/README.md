@@ -14,6 +14,7 @@
 - [アーキテクチャ](architecture.md)：モジュールの責務、処理フロー、SDK出典
 - [要件](requirements.md)：対象範囲、機能、安全性
 - [テスト](testing.md)：実行手順と各OSでの検証結果
+- [性能計測](performance.md)：書き出し工程の計測、合成データ、比較方法
 - [パッケージング](packaging.md)：共通配布ZIP・チェックサム生成
 - [GitHub Release](releases.md)：リリース準備、自動検証と公開
 
