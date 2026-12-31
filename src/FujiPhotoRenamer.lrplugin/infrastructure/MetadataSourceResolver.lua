@@ -64,7 +64,7 @@ local function resolve(originalPath, rawMode)
         fail('SourceReadError', '元画像の親フォルダーを解決できません。')
     end
     local stem = pathUtils.removeExtension(pathUtils.leafName(originalPath))
-    local cache = {}
+    local cache, foldedStem = {}, stem:lower()
 
     local function findCandidates(folder, extensions)
         if not folder then return {} end
@@ -74,7 +74,20 @@ local function resolve(originalPath, rawMode)
         if not cache[folder] then
             local entries = {}
             -- SDK iterators keep a directory handle open until exhausted; do not break early.
-            for path in fileUtils.directoryEntries(folder) do entries[#entries + 1] = path end
+            local entryError
+            for path in fileUtils.directoryEntries(folder) do
+                if not entryError then
+                    -- Keep only names that can match this stem. A leaf-name error
+                    -- is reported after exhausting the SDK directory iterator.
+                    local ok, name = pcall(pathUtils.leafName, path)
+                    if not ok or type(name) ~= 'string' then
+                        entryError = tostring(name)
+                    elseif name:sub(#stem + 1, #stem + 1) == '.' and name:sub(1, #stem):lower() == foldedStem then
+                        entries[#entries + 1] = path
+                    end
+                end
+            end
+            if entryError then fail('SourceReadError', 'ファイル探索に失敗しました：' .. entryError) end
             table.sort(entries)
             cache[folder] = entries
         end
@@ -83,7 +96,7 @@ local function resolve(originalPath, rawMode)
             local candidateExtension = pathUtils.extension(path):lower()
             if extensions[candidateExtension] then
                 local candidateStem = pathUtils.removeExtension(pathUtils.leafName(path))
-                if candidateStem == stem or candidateStem:lower() == stem:lower() then
+                if candidateStem == stem or candidateStem:lower() == foldedStem then
                     local kind = fileUtils.exists(path)
                     if not kind then fail('SourceReadError', '列挙した入力候補が見つかりません：' .. path) end
                     if kind == 'file' then
