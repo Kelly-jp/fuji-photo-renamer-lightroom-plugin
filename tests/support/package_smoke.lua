@@ -52,6 +52,7 @@ local sdk = {
     LrDialogs = { message = forbidden }, LrShell = {}, LrApplication = {},
     LrView = { bind = function(key) return key end },
     LrPathUtils = paths, LrFileUtils = files,
+    LrDate = { currentTime = os.clock },
     LrLogger = function() return { enable = function() end, warn = forbidden } end,
     LrXml = { parseXml = function(data)
         assert(data == read(sidecar)); return xml.fromText(domText)

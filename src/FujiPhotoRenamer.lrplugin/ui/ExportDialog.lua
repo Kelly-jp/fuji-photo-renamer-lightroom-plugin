@@ -15,10 +15,11 @@ Dialog.exportPresetFields = {
     { key = 'fprPostProcessing', default = 'none' },
     { key = 'fprPostProcessingApplication', default = '' },
     { key = 'fprUseCatalogMetadata', default = false },
+    { key = 'fprMeasurePerformance', default = false },
 }
 local modes = { same_directory = true, parent_directory = true, same_then_parent = true }
 local observedKeys = { 'fprTemplate', 'fprRawSearchMode', 'fprOmitDuplicateManufacturer', 'fprRemoveC2pa',
-    'fprExcludedStrings', 'fprPostProcessing', 'fprPostProcessingApplication', 'fprUseCatalogMetadata' }
+    'fprExcludedStrings', 'fprPostProcessing', 'fprPostProcessingApplication', 'fprUseCatalogMetadata', 'fprMeasurePerformance' }
 local sessions = setmetatable({}, { __mode = 'k' })
 local sample = { captureDateTime = '2026:10:08 12:34:56', cameraMaker = 'FUJIFILM', camera = 'X-H2S',
     lensMaker = 'FUJIFILM Corporation', lens = 'XF100-400mm', filmSim = 'PROVIA' }
@@ -34,6 +35,7 @@ function Dialog.preview(properties, photo, validateSettingsOnly)
     if not modes[setting(properties, 'fprRawSearchMode')] then return nil, 'RAW 探索方法を選択してください。' end
     if type(setting(properties, 'fprOmitDuplicateManufacturer')) ~= 'boolean'
         or type(setting(properties, 'fprUseCatalogMetadata')) ~= 'boolean'
+        or type(setting(properties, 'fprMeasurePerformance')) ~= 'boolean'
         or type(setting(properties, 'fprRemoveC2pa')) ~= 'boolean' then return nil, 'チェックボックスの設定値が不正です。' end
     local valid, postError = postProcessing.validate(setting(properties, 'fprPostProcessing'), setting(properties, 'fprPostProcessingApplication'))
     if not valid then return nil, postError end
@@ -214,6 +216,7 @@ function Dialog.sections(f, properties)
             f:checkbox { title = 'カメラメーカーとレンズメーカーが同じ場合は、レンズメーカーを省略する', value = bind 'fprOmitDuplicateManufacturer' },
             f:checkbox { title = '書き出し JPEG の C2PA / Content Credentials を削除する', value = bind 'fprRemoveC2pa' },
             f:static_text { title = 'ON の場合、新しい書き出し JPEG の作業コピーから来歴と他の JUMBF 情報を除去します。元 RAW / JPG / XMP は変更しません。削除・画像保持の検証に失敗した写真は保存しません。', width_in_chars = 65, height_in_lines = -1 },
+            f:checkbox { title = '性能計測ログを記録する（診断用）', value = bind 'fprMeasurePerformance' },
             f:static_text { title = bind 'fprExportStatus', width_in_chars = 65, height_in_lines = -1 },
             f:static_text { title = '同名時は _001、_002 を付加し、既存ファイルを上書きしません。「このカタログに追加」とスタックへの追加は適用しません。', width_in_chars = 65, height_in_lines = -1 },
         },

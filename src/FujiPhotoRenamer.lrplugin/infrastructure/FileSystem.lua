@@ -41,7 +41,7 @@ local function resolveOutputDirectory(destination, originalPath)
     return directory
 end
 
-function FileSystem.save(renderedPath, filename, destination, originalPath, sourcePaths, progress, session)
+function FileSystem.save(renderedPath, filename, destination, originalPath, sourcePaths, progress, session, measure)
     local directory, directoryError = resolveOutputDirectory(destination, originalPath)
     if not directory then return nil, directoryError end
     local renderPath = LrPathUtils.standardizePath(LrFileUtils.resolveAllAliases(renderedPath))
@@ -61,6 +61,7 @@ function FileSystem.save(renderedPath, filename, destination, originalPath, sour
     end
     session[directory] = session[directory] or {}
     local occupied, reserved = {}, session[directory]
+    local start = measure and measure.start()
     for _ = 1, 10000 do
         if progress:isCanceled() then return nil, '書き出しがキャンセルされました。' end
         local candidate, candidateError = collisions.resolve(filename, {
@@ -71,13 +72,17 @@ function FileSystem.save(renderedPath, filename, destination, originalPath, sour
         -- Ask the destination filesystem about every candidate; do not approximate Unicode equivalence in Lua.
         local existing = LrFileUtils.exists(path)
         if existing == 'file' and LrPathUtils.standardizePath(LrFileUtils.resolveAllAliases(path)) == renderPath then
+            if measure then measure.finish('name_search', start) end
             -- The SDK may have rendered directly to the final name when using Export With Previous.
             reserved[#reserved + 1] = candidate.filename
             return path
         elseif existing then occupied[#occupied + 1] = candidate.filename
         else
             -- Transfer only the validated SDK rendition. Copying would leave a second JPEG outside temp.
+            if measure then measure.finish('name_search', start) end
+            local moveStart = measure and measure.start()
             local moved, message = LrFileUtils.move(renderedPath, path)
+            if measure then measure.finish('move', moveStart) end
             if not moved then return nil, 'JPEG を保存できません：' .. path .. '\n' .. tostring(message or '原因不明') end
             reserved[#reserved + 1] = candidate.filename
             return path

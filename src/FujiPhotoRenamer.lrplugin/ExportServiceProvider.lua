@@ -5,6 +5,7 @@ local LrTasks = import 'LrTasks'
 local LrView = import 'LrView'
 local LrApplication = import 'LrApplication'
 local LrShell = import 'LrShell'
+local LrDate = import 'LrDate'
 local logger = (import 'LrLogger')('FujiPhotoRenamer')
 logger:enable('logfile')
 
@@ -53,6 +54,7 @@ context.collisions = loadModule('core/CollisionResolver.lua', { sanitizer = sani
 return loadModule('lightroom/ExportServiceProvider.lua', {
     dialogs = LrDialogs, fileUtils = LrFileUtils, pathUtils = LrPathUtils, tasks = LrTasks, logger = logger,
     tokens = tokens, sanitizer = sanitizer, ui = exportDialog,
+    metrics = loadModule('core/PerformanceMetrics.lua'), clock = LrDate.currentTime,
     exclusions = exclusions, postProcessing = postProcessing,
     reader = reader, metadataReader = metadataReader, artifacts = context.artifacts,
     fileSystem = loadModule('infrastructure/FileSystem.lua', context),

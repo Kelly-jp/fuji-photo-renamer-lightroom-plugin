@@ -8,7 +8,7 @@ const runtime = new Set([
     'Phase2Diagnostic.lua', 'Phase2MetadataDiagnostic.lua', 'Phase3Diagnostic.lua', 'Phase4Diagnostic.lua',
     'core/CollisionResolver.lua', 'core/FilenameExclusions.lua', 'core/FilenameSanitizer.lua',
     'core/JpegIntegrity.lua', 'core/ManufacturerNormalizer.lua', 'core/MetadataResolver.lua',
-    'core/MetadataTags.lua', 'core/TemplateParser.lua', 'core/TokenResolver.lua',
+    'core/MetadataTags.lua', 'core/PerformanceMetrics.lua', 'core/TemplateParser.lua', 'core/TokenResolver.lua',
     'infrastructure/ExportArtifact.lua', 'infrastructure/ExportPostProcessing.lua', 'infrastructure/FileMetadata.lua',
     'infrastructure/FileSystem.lua', 'infrastructure/JpegMetadata.lua', 'infrastructure/MetadataReader.lua',
     'infrastructure/MetadataSourceResolver.lua', 'infrastructure/TiffReader.lua', 'infrastructure/XmpReader.lua',

@@ -71,6 +71,8 @@ python3 tests/package_native_test.py --lua /absolute/path/to/lua \
 
 Windows x64のCI向けに、`scripts/test-windows-package.ps1` が固定SHA-256と照合済みのLuaをVisual C++でビルドし、core・SDK境界および展開済みZIPの試験を実施します。[CIとリリースの仕組み](releases.md)
 
+性能調査は[計測方法](performance.md)を参照してください。
+
 ## 技術検証項目
 
 | 項目 | 合格条件・確認すること |

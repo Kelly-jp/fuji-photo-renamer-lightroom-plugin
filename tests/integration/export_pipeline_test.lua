@@ -330,4 +330,30 @@ end)
 test('exports with no processed files do not show information dialogs', function()
     local h = newHarness { skipped = true }; h.run(); equal(#h.copies, 0); equal(#h.messages, 0)
 end)
+test('records aggregate anonymous performance only when enabled', function()
+    local now = 0
+    local h = newHarness { clock = function() now = now + 0.01; return now end }
+    h.settings.fprMeasurePerformance = true
+    h.settings.fprTemplate = '{FilmSim}_{Original}'
+    h.run()
+    assert(#h.copies == 1 and next(h.errors) == nil)
+    local summary = assert(h.measurements[1])
+    assert(summary:find('total=1 saved=1 failed=0 skipped=0 canceled=false', 1, true))
+    for _, stage in ipairs { 'render_wait', 'source_search', 'source_raw', 'render_metadata', 'naming', 'save', 'name_search', 'move', 'total' } do
+        assert(summary:find(stage .. '=1/', 1, true), stage)
+    end
+    assert(not summary:find('DSCF', 1, true) and not summary:find('/original', 1, true))
+end)
+test('does not invoke the performance clock on ordinary exports', function()
+    local h = newHarness { clock = function() error('Clock unexpectedly invoked') end }
+    h.run()
+    assert(#h.copies == 1 and next(h.errors) == nil and not h.measurements)
+end)
+test('a broken clock does not block export', function()
+    local h = newHarness { clock = function() error('Clock failure') end }
+    h.settings.fprMeasurePerformance = true
+    h.run()
+    assert(#h.copies == 1 and next(h.errors) == nil)
+    assert(h.measurements[1]:find('render_wait=0/0.000s', 1, true))
+end)
 print(string.format('%d Phase 9 pipeline tests passed.', count))

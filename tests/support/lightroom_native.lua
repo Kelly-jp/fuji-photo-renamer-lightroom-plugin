@@ -23,6 +23,7 @@ function Adapter.install(pluginPath)
     end
     local namespaces = {
         LrXml = xml, LrMD5 = xml,
+        LrDate = { currentTime = os.clock },
         LrLogger = function() return { enable = function() end, warn = function() end } end,
         LrShell = {}, -- Post-processing stays disabled in native tests unless explicitly doubled.
         LrPathUtils = {
