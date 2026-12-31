@@ -4,6 +4,20 @@
 
 ## リリースの検証結果
 
+v0.13.0の開発時（2026-12-31）の検証結果です。
+
+| 環境・項目 | 結果 |
+| --- | --- |
+| macOS Apple Silicon / Lightroom Classic 16.1 | 合成JPEG・XMPでの比較と通常の書き出し画面による試験に合格 |
+| macOS CI / Lua 5.1.5 | 756件、21テストファイル合格。共通ZIPの動作試験にも合格 |
+| macOS CI / Node.js、Python | 配布・リリース補助24件、Pythonテスト43件合格 |
+| Windows x64 CI / Lua 5.1.5 | core 342件、SDK境界325件、計667件合格。共通ZIPの動作試験にも合格 |
+| Windows x64 / Lightroom Classic | 実機未検証 |
+
+[PR #30の検証結果](https://github.com/Kelly-jp/fuji-photo-renamer-lightroom-plugin/pull/30/checks)、[実機比較の方法と未検証事項](performance.md)。新規出力の名前・内容と既存ファイルを比較し、入力1,210ファイルのSHA-256が不変であることを確認しました。今回の実機試験は合成JPEG・XMPを対象としており、RAWの現像や異なるプロファイルの仮想コピーなどは対象外です。
+
+### v0.12.0
+
 v0.12.0（2026-12-24、コミット `656545a`）の検証結果です。
 
 | 環境・項目 | 結果 |
@@ -55,6 +69,7 @@ Node.jsとPythonの検証：
 node --test tests/packaging_test.mjs tests/release_test.mjs
 python3 tests/archive_test.py
 python3 tests/run_tests_test.py
+python3 tests/performance_fixtures_test.py
 python3 tests/release_download_test.py
 python3 tests/windows_release_test.py
 ```
@@ -64,7 +79,7 @@ python3 tests/windows_release_test.py
 ```sh
 node scripts/package.mjs --output dist/test
 python3 tests/package_native_test.py --lua /absolute/path/to/lua \
-    dist/test/fuji-photo-renamer-lightroom-plugin-0.12.0.zip
+    dist/test/fuji-photo-renamer-lightroom-plugin-0.13.0.zip
 ```
 
 バージョンを変更した場合はZIP名を置き換えてください。出力先は空のフォルダーを使用します。

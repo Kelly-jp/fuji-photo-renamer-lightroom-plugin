@@ -29,10 +29,12 @@ macOS Apple Silicon・Windows x64共通の配布ZIP（`fuji-photo-renamer-lightr
 
 Lightroom Classic専用です。クラウド版Lightroom、Intel Mac、動画、JPEG以外の書き出しは対象外です。
 
-| 環境 | v0.12.0の検証状況 |
+| 環境 | v0.13.0の検証状況 |
 | --- | --- |
-| macOS Apple Silicon | Lightroom Classic 16.1で実機確認。自動テスト合格 |
+| macOS Apple Silicon | Lightroom Classic 16.1で合成画像の書き出しを確認。自動テスト合格 |
 | Windows x64 | 共通ZIPの展開・命名などの自動テスト合格。Lightroom Classic実機は未検証 |
+
+[性能計測と実機試験の詳細](docs/performance.md)
 
 入力元のJPEG / RAF / DNGと関連XMPを読み取ります。形式ごとの対応範囲は[メタデータ取得仕様](docs/metadata-resolution.md)を参照してください。
 
