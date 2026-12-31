@@ -97,7 +97,7 @@ local function saveRendition(rendition, destination, progressScope, settings, se
     if progressScope:isCanceled() then return false, '書き出しがキャンセルされました。' end
     local parsed = settings.parsed
     start = measure and measure.start()
-    local original, filterError = context.exclusions.apply(LrPathUtils.removeExtension(LrPathUtils.leafName(originalPath)), settings.fprExcludedStrings)
+    local original, filterError = settings.cleanOriginal(LrPathUtils.removeExtension(LrPathUtils.leafName(originalPath)))
     if not original then return false, filterError.message end
     if parsed.tokens.Original and not original:find('%S') then return false, '除外文字列の削除後、{Original}に使う元ファイル名が空になりました。' end
     local namingMetadata = metadata.metadata
@@ -209,6 +209,13 @@ function provider.processRenderedPhotos(functionContext, exportContext)
         progressScope:cancel()
         return
     end
+    local cleanOriginal, exclusionError = context.exclusions.compile(settings.fprExcludedStrings)
+    if not cleanOriginal then
+        LrDialogs.message('書き出しを開始できません', exclusionError.message, 'critical')
+        progressScope:cancel()
+        return
+    end
+    settings.cleanOriginal = cleanOriginal
     settings.parsed = parsed
     settings.plan = context.tokens.metadataPlan(parsed, settings.fprUseCatalogMetadata)
     local session, savedPaths = {}, {}
@@ -236,7 +243,7 @@ function provider.processRenderedPhotos(functionContext, exportContext)
             end
             if saved then
                 succeeded = succeeded + 1
-                savedPaths[#savedPaths + 1] = finalPath
+                if settings.fprPostProcessing ~= 'none' then savedPaths[#savedPaths + 1] = finalPath end
                 if message and message ~= '' then context.logger:warn(message) end
             else
                 failed = failed + 1

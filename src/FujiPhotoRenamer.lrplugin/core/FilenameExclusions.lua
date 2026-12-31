@@ -11,8 +11,9 @@ local function removeLiteral(text, pattern)
     return table.concat(pieces)
 end
 
-function Exclusions.apply(originalStem, text)
-    if type(originalStem) ~= 'string' or #originalStem > 65536 then return failure('元ファイル名の形式または長さが不正です。') end
+local function validStem(stem) return type(stem) == 'string' and #stem <= 65536 end
+
+function Exclusions.compile(text)
     if text == nil then text = '' end
     if type(text) ~= 'string' or #text > 16384 or text:find('[%z\1-\8\11\12\14-\31\127]') then
         return failure('除外文字列は16 KiB以内のテキストで、1行に1件指定してください。')
@@ -30,14 +31,24 @@ function Exclusions.apply(originalStem, text)
             end
         end
     end
-    local stem = originalStem
-    -- Every change shortens the stem, so newly joined matches can be removed without a cycle.
-    local before
-    repeat
-        before = stem
-        for _, pattern in ipairs(patterns) do stem = removeLiteral(stem, pattern) end
-    until stem == before
-    return stem
+    return function(stem)
+        if not validStem(stem) then return failure('元ファイル名の形式または長さが不正です。') end
+        if #patterns == 0 then return stem end
+        -- Every change shortens the stem, so newly joined matches can be removed without a cycle.
+        local before
+        repeat
+            before = stem
+            for _, pattern in ipairs(patterns) do stem = removeLiteral(stem, pattern) end
+        until stem == before
+        return stem
+    end
+end
+
+function Exclusions.apply(originalStem, text)
+    if not validStem(originalStem) then return failure('元ファイル名の形式または長さが不正です。') end
+    local apply, err = Exclusions.compile(text)
+    if not apply then return nil, err end
+    return apply(originalStem)
 end
 
 return Exclusions

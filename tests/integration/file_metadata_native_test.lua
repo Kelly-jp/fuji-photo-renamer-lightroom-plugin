@@ -48,6 +48,11 @@ for _, little in ipairs { true, false } do
         bad('xmp', bom .. packet .. 'x', 'InvalidXmp')
     end)
 end
+test('trims trailing NUL padding and continues to reject embedded NUL and DTD', function()
+    equal(metadata('xmp', look .. string.rep('\0', 32768)).metadata.filmSim, 'FORTE_CHROME')
+    bad('xmp', look .. '\0x', 'InvalidXmp')
+    bad('xmp', '<!DOCTYPE r [<!ENTITY x "unsafe">]>' .. look .. '\0', 'InvalidXmp')
+end)
 test('supports UTF-16 surrogate pairs and refuses unpaired surrogates', function()
     local xml = wide(fixture.xmp('xmlns:t="http://ns.adobe.com/tiff/1.0/" t:Model="!"'))
     local packet = xml:gsub('%z!', '\216\61\220\247')

@@ -101,10 +101,12 @@ function Xmp.read(packet, emit)
     if #packet > Xmp.maxBytes then fail('XMP が 16 MiB を超えています。') end
     packet = normalizeEncoding(packet)
     if #packet > Xmp.maxBytes then fail('復号後の XMP が 16 MiB を超えています。') end
-    local zero = packet:find('%z')
-    if zero and not packet:find('[^%z]', zero) then packet = packet:sub(1, zero - 1) end
+    -- Plain search avoids Lua pattern matching across every byte of a large XMP.
+    local zero = packet:find('\0', 1, true)
+    local embeddedZero = zero and packet:find('[^%z]', zero)
+    if zero and not embeddedZero then packet = packet:sub(1, zero - 1) end
     -- 外部実体・エンティティ展開を DOM へ渡さない。
-    if packet:find('%z') or packet:find('<!DOCTYPE', 1, true) or packet:find('<!ENTITY', 1, true) then
+    if embeddedZero or packet:find('<!DOCTYPE', 1, true) or packet:find('<!ENTITY', 1, true) then
         fail('DTD、実体宣言、NUL を含む XMP は読み取れません。')
     end
     local ok, root = pcall(xml.parseXml, packet)

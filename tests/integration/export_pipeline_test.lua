@@ -342,6 +342,7 @@ test('records aggregate anonymous performance only when enabled', function()
     for _, stage in ipairs { 'render_wait', 'source_search', 'source_raw', 'render_metadata', 'naming', 'save', 'name_search', 'move', 'total' } do
         assert(summary:find(stage .. '=1/', 1, true), stage)
     end
+    assert(summary:find('c2pa_enabled=false', 1, true))
     assert(not summary:find('DSCF', 1, true) and not summary:find('/original', 1, true))
 end)
 test('does not invoke the performance clock on ordinary exports', function()
