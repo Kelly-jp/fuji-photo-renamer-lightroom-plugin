@@ -125,6 +125,7 @@ local function scanner()
         isAbsolute = function(path) return path:sub(1, 1) == '/' end,
         extension = function(path) return path:match('%.([^./]+)$') or '' end,
         leafName = function(path)
+            stats.leafCalls = (stats.leafCalls or 0) + 1
             if path == stats.badLeaf then error('Cannot read leaf') end
             return path:match('[^/]+$')
         end,
@@ -170,4 +171,10 @@ test('a leaf-name failure drains the iterator and reports SourceReadError', func
     equal(result, nil); equal(err.code, 'SourceReadError'); assert(stats.exhausted)
 end)
 
+test('stale source scan drains entries but skips the remaining path lookups', function()
+    local resolver, original, _, stats = scanner()
+    local result, err = resolver.resolve(original, 'same_directory', function() return stats.scanned >= 256 end)
+    equal(result, nil); equal(err.code, 'Canceled'); assert(stats.exhausted)
+    equal(stats.scanned, 3004); assert(stats.leafCalls <= 257)
+end)
 print(string.format('%d performance regression tests passed.', count))

@@ -96,11 +96,16 @@ for _, kind in ipairs { 'xmp', 'raw', 'jpeg' } do
         equal(h.calls[#h.calls], kind)
     end)
 end
+test('does not start source discovery after a request is canceled', function()
+    local h = harness({ xmp = 'xmp' }, { xmp = {} })
+    local result, err = h.read(function() return true end)
+    equal(result, nil); equal(err.code, 'Canceled'); equal(h.scanned.original, nil); equal(#h.calls, 0)
+end)
 for _, stopAt in ipairs { 1, 2, 3 } do
     test('stops cancellation before source ' .. stopAt, function()
         local h = harness({ xmp = 'xmp', raw = 'raw', jpeg = 'jpeg' }, { xmp = {}, raw = {}, jpeg = {} })
         local checks = 0
-        local result, err = h.read(function() checks = checks + 1; return checks == stopAt end)
+        local result, err = h.read(function() checks = checks + 1; return checks >= stopAt + 1 end)
         equal(result, nil); equal(err.code, 'Canceled'); equal(#h.calls, stopAt - 1)
     end)
 end

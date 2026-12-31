@@ -7,12 +7,13 @@ local catalogKeys = {
 
 function Reader.read(originalPath, options)
     -- 取得元に関わらず入力候補を保護し、曖昧な対応付けは保存前に拒否する。
+    local isCanceled, isRenderedSource = options.isCanceled, options.isRenderedSource
+    if isCanceled and isCanceled() then return nil, { code = 'Canceled', message = 'キャンセルされました。' } end
     local measure = options.metrics
     local start = measure and measure.start()
-    local paths, scanError = scanner.resolve(originalPath, options.mode)
+    local paths, scanError = scanner.resolve(originalPath, options.mode, isCanceled)
     if measure then measure.finish('source_search', start) end
     if not paths then return nil, scanError end
-    local isCanceled, isRenderedSource = options.isCanceled, options.isRenderedSource
     local inputPaths = {}
     for kind, path in pairs(paths) do
         if not isRenderedSource or not isRenderedSource(path) then inputPaths[kind] = path end

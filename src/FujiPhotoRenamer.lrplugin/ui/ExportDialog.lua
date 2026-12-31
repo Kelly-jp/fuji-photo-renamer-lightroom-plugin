@@ -158,8 +158,12 @@ function Dialog.requestPreview(properties)
     owner.source = '選択中の写真を取得中…（下の候補は取得前の情報です）'
     refresh(properties)
     dependencies.tasks.startAsyncTask(function()
-        local ok, photo, message = dependencies.tasks.pcall(function() return dependencies.readPreview(mode, plan) end)
-        if sessions[properties] ~= owner or owner.generation ~= generation then return end
+        local function isCanceled()
+            return sessions[properties] ~= owner or owner.generation ~= generation
+        end
+        if isCanceled() then return end
+        local ok, photo, message = dependencies.tasks.pcall(function() return dependencies.readPreview(mode, plan, isCanceled) end)
+        if isCanceled() then return end
         if not ok then message, photo = tostring(photo), nil end
         owner.photo = photo
         owner.readError = not photo and (message or '写真情報を取得できません。') or nil

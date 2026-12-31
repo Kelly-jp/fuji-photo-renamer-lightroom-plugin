@@ -100,4 +100,26 @@ test('uses the same formatted lens and FilmSim display in real previews', functi
     props.fprTemplate = '{Lens}_{FilmSim}_{Original}'; ui.requestPreview(props); queue[1]()
     equal(props.fprPreview, 'XF200mm-F2-R-LM-OIS-WR_CLASSIC-Neg_My-Photo.jpg')
 end)
+test('a request superseded while queued performs no file or catalog reads', function()
+    local calls = 0
+    local ui, props, queue = harness(function() calls = calls + 1; return photo() end)
+    ui.requestPreview(props); ui.requestPreview(props); queue[1](); equal(calls, 0)
+    queue[2](); equal(calls, 1); equal(props.fprPreview, 'X-T5_real.jpg')
+end)
+test('closing a queued preview prevents metadata reads', function()
+    local calls = 0
+    local ui, props, queue = harness(function() calls = calls + 1; return photo() end)
+    ui.requestPreview(props); ui.endDialog(props); queue[1](); equal(calls, 0)
+end)
+test('an active preview detects an invalidated generation before returning', function()
+    local ui, props, queue
+    ui, props, queue = harness(function(_, _, isCanceled)
+        equal(isCanceled(), false)
+        props.fprRawSearchMode = 'parent_directory'
+        equal(isCanceled(), true)
+        return photo('stale')
+    end)
+    ui.requestPreview(props); queue[1]()
+    equal(props.fprPreview, 'X-H2S_DSCF1234.jpg')
+end)
 print(string.format('%d Phase 9 asynchronous-preview tests passed.', count))
