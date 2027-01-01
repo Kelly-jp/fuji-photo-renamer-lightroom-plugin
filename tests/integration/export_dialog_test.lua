@@ -587,6 +587,54 @@ test('exclusion modal blocks export and commits only the final OK', function()
     button.action(); equal(props.fprEditEnabled, true); equal(props.fprExcludedStrings, 'unused\nDSCF')
     equal(props.fprPreview, '1234.jpg'); equal(props.LR_cantExportBecause, nil)
 end)
+test('queued exclusion edit does not open with older rules after a preset changes', function()
+    local props, _, drain = start({ fprTemplate = '{Original}', fprExcludedStrings = 'unused' }, {
+        defer = function(key) return key == 'fprExcludedStrings' end,
+    })
+    local opens = 0
+    handleModal(function(spec)
+        opens = opens + 1
+        local p = spec.contents.bind_to_object
+        p.input = 'DSCF'; findBound(spec.contents, 'addTitle').action()
+        return 'ok'
+    end)
+    queuedTasks = {}
+    local button = findTitle(provider.sectionsForTopOfDialog(factory, props), '編集…')
+    button.action(); equal(#queuedTasks, 1); equal(props.fprEditEnabled, false)
+    local newer = '1234\r\n_NIK'
+    props.fprExcludedStrings = newer -- The SDK observer has not run yet.
+    queuedTasks[1](); drain()
+    equal(props.fprExcludedStrings, newer); equal(opens, 0)
+    equal(props.fprPreview, 'DSCF.jpg'); equal(props.fprExclusionsSummary, '2件')
+    equal(props.fprEditEnabled, true); equal(props.LR_cantExportBecause, nil)
+    queuedTasks = nil
+end)
+test('late exclusion OK preserves newer preset and permits a fresh edit', function()
+    local props, _, drain = start({ fprTemplate = '{Original}', fprExcludedStrings = 'unused' }, {
+        defer = function(key) return key == 'fprExcludedStrings' end,
+    })
+    local newer = '1234\r\n_NIK'
+    handleModal(function(spec)
+        local p = spec.contents.bind_to_object
+        p.input = 'DSCF'; findBound(spec.contents, 'addTitle').action()
+        props.fprExcludedStrings = newer -- The SDK observer has not run yet.
+        return 'ok'
+    end)
+    local button = findTitle(provider.sectionsForTopOfDialog(factory, props), '編集…')
+    button.action(); drain()
+    equal(props.fprExcludedStrings, newer); equal(props.fprPreview, 'DSCF.jpg')
+    equal(props.fprEditEnabled, true); equal(props.LR_cantExportBecause, nil)
+    handleModal(function(spec)
+        local p = spec.contents.bind_to_object
+        equal(#p.items, 2); equal(p.items[1].title, '1234'); equal(p.items[2].title, '_NIK')
+        p.input = 'DS'; findBound(spec.contents, 'addTitle').action()
+        return 'ok'
+    end)
+    button.action(); drain()
+    equal(props.fprExcludedStrings, '1234\n_NIK\nDS')
+    equal(props.fprPreview, 'CF.jpg'); equal(props.fprExclusionsSummary, '3件')
+    equal(props.fprEditEnabled, true); equal(props.LR_cantExportBecause, nil)
+end)
 test('closing, cancelling or forced OK while editing keeps the old exclusions', function()
     for _, result in ipairs { 'cancel', 'ok' } do
         local props = start { fprTemplate = '{Original}', fprExcludedStrings = 'unused' }

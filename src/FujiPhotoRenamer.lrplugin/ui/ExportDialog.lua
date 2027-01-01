@@ -317,7 +317,11 @@ end
 
 function Dialog.editExclusions(properties)
     if dependencies.exclusionEditor then
-        editSetting(properties, dependencies.exclusionEditor.open, 'fprExcludedStrings')
+        -- A preset can replace the rules while the cooperative task is queued
+        -- or the editor is open. Discard stale edits instead of replacing it.
+        editSetting(properties, dependencies.exclusionEditor.open, 'fprExcludedStrings', nil, function(original)
+            return properties.fprExcludedStrings == original
+        end)
     end
 end
 
