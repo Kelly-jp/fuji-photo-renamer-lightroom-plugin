@@ -34,9 +34,9 @@ sdk.LrShell.revealInShell = function(path)
 end
 sdk.LrDialogs = { message = function(title, message) messages[#messages + 1] = { title, message } end }
 sdk.LrView = { bind = function(key) return key end }
-local selectedPhoto
-sdk.LrApplication = { activeCatalog = function() return { getTargetPhoto = function() return selectedPhoto end } end }
-sdk.LrTasks.startAsyncTask = function(callback) callback() end
+sdk.LrBinding, sdk.LrFunctionContext = {}, {}
+sdk.LrApplication = nil
+sdk.LrTasks.startAsyncTask = function() error('Unexpected sample async task') end
 _G.import = function(name) return assert(sdk[name], name) end
 local providerChunk = assert(loadfile(context.pluginPath .. '/ExportServiceProvider.lua'))
 setfenv(providerChunk, setmetatable({ loadfile = function(path)
@@ -75,20 +75,11 @@ local function export(template, directPath, removeC2pa, renderedData, excludedSt
     })
     assert(#failures == 0, table.concat(failures, '\n'))
 end
-local function preview(props, photo)
+local function preview(props)
     provider.startDialog(props)
-    selectedPhoto = photo
-    local factory = {}
-    for _, name in ipairs { 'static_text', 'edit_field', 'push_button', 'row', 'popup_menu', 'checkbox' } do
-        factory[name] = function(_, specification) return specification end
-    end
-    local invoked = false
-    for _, control in ipairs(provider.sectionsForTopOfDialog(factory, props)[1]) do
-        if control.title == '選択中の写真でプレビューを更新' then control.action(); invoked = true end
-    end
-    assert(invoked and props.fprPreviewSource:find('sample', 1, true), props.fprPreviewStatus)
-    provider.endDialog(props); selectedPhoto = nil
-    return props.fprPreview
+    local name = props.fprPreview
+    provider.endDialog(props)
+    return name
 end
 test('previews and saves without loading the tool or dkjson', function()
     local photo = {
@@ -102,19 +93,18 @@ test('previews and saves without loading the tool or dkjson', function()
     local props = assert(loadfile('tests/support/observable_properties.lua'))() {
         fprTemplate = template, fprUseCatalogMetadata = true, fprExifToolPath = work .. '/absent-tool',
     }
-    local name = preview(props, photo)
-    assert(name == '20261224_000203_X-T6_sample.jpg')
+    local name = preview(props)
+    assert(name == '20261008_123456_X-H2S_DSCF1234.jpg')
     export(template, nil, false, nil, nil, nil, photo)
-    assert(copied[#copied] == work .. '/output/' .. name and read(copied[#copied]) == jpeg)
+    assert(copied[#copied] == work .. '/output/20261224_000203_X-T6_sample.jpg' and read(copied[#copied]) == jpeg)
     export('plain_{Original}')
     assert(copied[#copied] == work .. '/output/plain_sample.jpg')
 end)
-test('loads the registered entry and previews selected metadata through Lua', function()
+test('uses fixed sample values without accessing selected metadata', function()
     local props = assert(loadfile('tests/support/observable_properties.lua'))() {
         fprTemplate = '{FilmSim}_{Original}', fprExifToolPath = work .. '/obsolete-tool',
     }
-    local photo = { getRawMetadata = function(_, key) assert(key == 'path'); return originalPath end }
-    assert(preview(props, photo) == 'CLASSIC-Neg_sample.jpg')
+    assert(preview(props) == 'PROVIA_DSCF1234.jpg')
 end)
 test('reads actual XMP JPEG and exports the merged edited FilmSim', function()
     local before = #copied

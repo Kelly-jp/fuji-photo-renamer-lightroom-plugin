@@ -6,7 +6,7 @@ local diagnosticMenuItems = {
 }
 
 return {
-    LrSdkVersion = 11.0,
+    LrSdkVersion = 16.1,
     LrSdkMinimumVersion = 11.0,
     LrToolkitIdentifier = 'jp.kelly.fuji-photo-renamer',
     LrPluginName = 'Fuji Photo Renamer',
@@ -16,5 +16,5 @@ return {
     },
     LrExportMenuItems = diagnosticMenuItems,
     LrLibraryMenuItems = diagnosticMenuItems,
-    VERSION = { major = 0, minor = 13, revision = 0, build = 32 },
+    VERSION = { major = 0, minor = 14, revision = 0, build = 33 },
 }

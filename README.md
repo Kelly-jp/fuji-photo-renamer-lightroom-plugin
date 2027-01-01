@@ -16,25 +16,25 @@ macOS Apple Silicon・Windows x64共通の配布ZIP（`fuji-photo-renamer-lightr
 
 ## 主な機能
 
-- 9種類のトークンを組み合わせたファイル名の設定とプレビュー
+- 9種類のトークンを組み合わせたファイル名の設定とサンプルプレビュー
 - XMP、RAW、JPEGからのメタデータ取得と、Lightroomカタログを使った取得元の選択
 - カメラとレンズのメーカー名の重複省略、元ファイル名から指定文字列の除外
 - 同名ファイルがある場合の `_001`、`_002` による衝突回避
-- Lightroom標準の保存先・透かしと、書き出し後のFinder / Explorer表示や指定アプリでの起動
+- Lightroom標準の保存先・透かし、保存先の表示、外部アプリ・macOSコマンドでの後処理
 - 必要に応じたC2PA / Content Credentialsの除去（既定OFF）
 
 元のRAW、JPEG、XMPは変更せず、既存の出力ファイルも上書きしません。C2PA除去を有効にすると、新しく書き出すJPEGの来歴情報とその他のJUMBF情報が失われます。[詳細と制限](docs/c2pa.md)
 
 ## 対応環境
 
-Lightroom Classic専用です。クラウド版Lightroom、Intel Mac、動画、JPEG以外の書き出しは対象外です。
+Lightroom Classic専用です。最低対応バージョンの宣言は11.0です。実機で確認したバージョンは下表のとおりです。クラウド版Lightroom、Intel Mac、動画、JPEG以外の書き出しは対象外です。
 
-| 環境 | v0.13.0の検証状況 |
+| 環境 | v0.14.0の検証状況 |
 | --- | --- |
-| macOS Apple Silicon | Lightroom Classic 16.1で合成画像の書き出しを確認。自動テスト合格 |
-| Windows x64 | 共通ZIPの展開・命名などの自動テスト合格。Lightroom Classic実機は未検証 |
+| macOS Apple Silicon | Lightroom Classic 16.1で合成JPEGの書き出し、コマンドによる後処理、取消し、設定画面を確認。自動テスト合格 |
+| Windows x64 | 共通ZIPの展開・命名などをCIで検証する構成。Lightroom Classic実機は未検証 |
 
-[性能計測と実機試験の詳細](docs/performance.md)
+[検証結果](docs/testing.md)・[性能計測](docs/performance.md)
 
 入力元のJPEG / RAF / DNGと関連XMPを読み取ります。形式ごとの対応範囲は[メタデータ取得仕様](docs/metadata-resolution.md)を参照してください。
 
@@ -43,7 +43,7 @@ Lightroom Classic専用です。クラウド版Lightroom、Intel Mac、動画、
 1. 配布ZIPを新しいフォルダーに展開します。
 2. Lightroom Classicの「ファイル → プラグインマネージャー → 追加」で、展開した `FujiPhotoRenamer.lrplugin` フォルダーを登録します。
 3. 写真の書き出し画面で「Fuji Photo Renamer」を選び、ファイル名テンプレートと保存先を設定します。
-4. プレビューを確認してJPEGを書き出します。
+4. 「プレビュー（サンプル）」で命名形式を確認してJPEGを書き出します。
 
 旧版から更新する場合は、旧フォルダーに上書きせず、新しいフォルダーへ展開して登録してください。
 
@@ -86,7 +86,7 @@ Lightroom Classic専用です。クラウド版Lightroom、Intel Mac、動画、
 | モノクロ + Gフィルター | `MONOCHROME+-G-FILTER` |
 | セピア | `SEPIA` |
 
-フィルムシミュレーションを写真に適用する機能ではありません。書き出しJPEGに記録された既知の現像プロファイルを優先するため、仮想コピーなどではプレビューと最終名が異なる場合があります。関連ファイルを正常に読み取っても対応する値が得られない場合は、推測せず `{FilmSim}` を空欄にします。[取得元と対応範囲](docs/metadata-resolution.md#フィルムシミュレーションfilmsim)
+フィルムシミュレーションを写真に適用する機能ではありません。書き出しJPEGに記録された既知の現像プロファイルを優先するため、プレビューは固定のサンプルなので、実際の撮影情報や最終名とは異なります。関連ファイルを正常に読み取っても対応する値が得られない場合は、推測せず `{FilmSim}` を空欄にします。[取得元と対応範囲](docs/metadata-resolution.md#フィルムシミュレーションfilmsim)
 
 ## ドキュメント・開発
 

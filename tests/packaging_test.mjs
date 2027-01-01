@@ -19,11 +19,11 @@ test('runtime allowlist contains all and only the production Lua files', async (
     const source = new URL('../src/FujiPhotoRenamer.lrplugin/', import.meta.url);
     const entries = await inventory(fileURLToPath(source));
     for (const entry of entries.filter(e => e.path.endsWith('.lua'))) assert.equal(runtimeFile(entry.path), true, entry.path);
-    for (const name of ['Info.lua', 'core/TokenResolver.lua', 'MetadataLoader.lua', 'infrastructure/TiffReader.lua']) {
+    for (const name of ['Info.lua', 'core/TokenResolver.lua', 'MetadataLoader.lua', 'infrastructure/TiffReader.lua', 'ui/ExclusionEditor.lua']) {
         assert.equal(runtimeFile(name), true);
     }
     for (const name of ['tests/private.lua', 'fixtures/private/photo.jpg', 'core/Other.lua', '../secret.lua',
-        'vendor/macos/exiftool', 'dkjson.lua', 'ExifToolLoader.lua', 'infrastructure/ExifTool.lua',
+        'core/PerformanceMetrics.lua', 'tests/support/performance_metrics.lua', 'SDK/Readme.txt', 'vendor/macos/exiftool', 'dkjson.lua', 'ExifToolLoader.lua', 'infrastructure/ExifTool.lua',
         'infrastructure/ExifToolRead.sh', 'infrastructure/ExifToolRead.ps1', '.DS_Store', 'README.md']) {
         assert.equal(runtimeFile(name), false);
     }

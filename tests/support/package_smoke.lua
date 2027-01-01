@@ -49,10 +49,9 @@ local xml = assert(loadfile('tests/support/xml_dom.lua'))()
 local domText = read(work .. '/dom.txt')
 local sdk = {
     LrTasks = { pcall = pcall, execute = forbidden },
-    LrDialogs = { message = forbidden }, LrShell = {}, LrApplication = {},
+    LrDialogs = { message = forbidden }, LrShell = {}, LrBinding = {}, LrFunctionContext = {},
     LrView = { bind = function(key) return key end },
     LrPathUtils = paths, LrFileUtils = files,
-    LrDate = { currentTime = os.clock },
     LrLogger = function() return { enable = function() end, warn = forbidden } end,
     LrXml = { parseXml = function(data)
         assert(data == read(sidecar)); return xml.fromText(domText)
@@ -62,13 +61,14 @@ local sdk = {
 _G._PLUGIN = { path = plugin }
 _G.import = function(name) return assert(sdk[name], name) end
 local info = assert(loadfile(plugin .. '/Info.lua'))()
+assert(info.LrSdkVersion == 16.1 and info.LrSdkMinimumVersion == 11.0)
 local provider = assert(loadfile(plugin .. '/' .. info.LrExportServiceProvider.file))()
 local fixture = assert(loadfile('tests/support/jumbf_fixture.lua'))()
 local sourcePhoto = { getRawMetadata = function(_, key) assert(key == 'path'); return source end }
 local function export(clean)
     local props = { LR_export_destinationType = 'specificFolder', LR_export_destinationPathPrefix = output,
         fprTemplate = '{Camera}_{FilmSim}_{Original}', fprRemoveC2pa = clean, fprRawSearchMode = 'same_directory',
-        fprExifToolPath = 'obsolete' }
+        fprExifToolPath = 'obsolete', fprMeasurePerformance = true }
     provider.updateExportSettings(props)
     write(render, fixture.add(captured, true))
     local failures = {}

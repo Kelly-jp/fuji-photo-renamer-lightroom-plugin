@@ -3,9 +3,9 @@ local LrFileUtils = import 'LrFileUtils'
 local LrPathUtils = import 'LrPathUtils'
 local LrTasks = import 'LrTasks'
 local LrView = import 'LrView'
-local LrApplication = import 'LrApplication'
 local LrShell = import 'LrShell'
-local LrDate = import 'LrDate'
+local LrBinding = import 'LrBinding'
+local LrFunctionContext = import 'LrFunctionContext'
 local logger = (import 'LrLogger')('FujiPhotoRenamer')
 logger:enable('logfile')
 
@@ -22,6 +22,7 @@ local sanitizer = loadModule('core/FilenameSanitizer.lua')
 local exclusions = loadModule('core/FilenameExclusions.lua')
 local postProcessing = loadModule('infrastructure/ExportPostProcessing.lua', {
     fileUtils = LrFileUtils, pathUtils = LrPathUtils, shell = LrShell,
+    isWindows = WIN_ENV == true, getEnvironment = os.getenv,
 })
 local tokens = loadModule('core/TokenResolver.lua', { normalizer = normalizer, metadataResolver = metadataResolver })
 local context = { fileUtils = LrFileUtils, pathUtils = LrPathUtils, tasks = LrTasks, pluginPath = _PLUGIN.path,
@@ -33,29 +34,21 @@ local reader = loadModule('MetadataLoader.lua', context)
 local metadataReader = loadModule('infrastructure/MetadataReader.lua', {
     scanner = loadModule('infrastructure/MetadataSourceResolver.lua', context), resolver = metadataResolver,
 })
+local exclusionEditor = loadModule('ui/ExclusionEditor.lua', {
+    exclusions = exclusions, dialogs = LrDialogs, bind = LrView.bind,
+    binding = LrBinding, osFactory = LrView.osFactory,
+})
 local exportDialog = loadModule('ui/ExportDialog.lua', {
     bind = LrView.bind, parser = parser, tokens = tokens, sanitizer = sanitizer,
-    exclusions = exclusions, postProcessing = postProcessing,
-    tasks = LrTasks, dialogs = LrDialogs,
-    readPreview = function(mode, plan, isCanceled)
-        if isCanceled and isCanceled() then return nil, 'キャンセルされました。' end
-        local photo = LrApplication.activeCatalog():getTargetPhoto()
-        if not photo then return nil, 'カタログで写真を選択してください。' end
-        local original = photo:getRawMetadata('path')
-        local result, err = metadataReader.read(original, {
-            photo = photo, plan = plan, mode = mode, reader = reader, isCanceled = isCanceled,
-        })
-        if not result then return nil, err.code .. '：' .. err.message end
-        return { metadata = result.metadata, original = LrPathUtils.removeExtension(LrPathUtils.leafName(original)),
-            warnings = table.concat(result.warnings, '\n') }
-    end,
+    exclusions = exclusions, postProcessing = postProcessing, exclusionEditor = exclusionEditor,
+    dialogs = LrDialogs, fileUtils = LrFileUtils, pathUtils = LrPathUtils,
+    functionContext = LrFunctionContext, isWindows = WIN_ENV == true,
 })
 
 context.collisions = loadModule('core/CollisionResolver.lua', { sanitizer = sanitizer })
 return loadModule('lightroom/ExportServiceProvider.lua', {
     dialogs = LrDialogs, fileUtils = LrFileUtils, pathUtils = LrPathUtils, tasks = LrTasks, logger = logger,
     tokens = tokens, sanitizer = sanitizer, ui = exportDialog,
-    metrics = loadModule('core/PerformanceMetrics.lua'), clock = LrDate.currentTime,
     exclusions = exclusions, postProcessing = postProcessing,
     reader = reader, metadataReader = metadataReader, artifacts = context.artifacts,
     fileSystem = loadModule('infrastructure/FileSystem.lua', context),
