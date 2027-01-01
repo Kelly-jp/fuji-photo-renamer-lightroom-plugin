@@ -17,6 +17,7 @@ end
 test('plugin registration points to a loadable provider', function()
     local info = dofile(pluginDirectory .. 'Info.lua')
     assertEqual(info.LrExportServiceProvider.file, 'ExportServiceProvider.lua')
+    assertEqual(info.LrSdkVersion, 16.1)
     assertEqual(info.LrSdkMinimumVersion, 11.0)
     assert(loadfile(pluginDirectory .. info.LrExportServiceProvider.file))
 end)

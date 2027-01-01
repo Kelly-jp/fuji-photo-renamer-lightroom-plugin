@@ -36,7 +36,7 @@ macOS上で、日本語・空白を含むフォルダーにZIPを展開して別
 SHA-256ファイルがZIPの内容と一致することは、macOSなら生成・ダウンロードしたフォルダーで、例えば次のように確認できます。
 
 ```sh
-shasum -a 256 -c fuji-photo-renamer-lightroom-plugin-0.13.0.zip.sha256
+shasum -a 256 -c fuji-photo-renamer-lightroom-plugin-0.14.0.zip.sha256
 ```
 
 Windows PowerShellでは `Get-FileHash -Algorithm SHA256` でZIPの値を表示し、対応する `.sha256` の先頭の64桁と比較してください。

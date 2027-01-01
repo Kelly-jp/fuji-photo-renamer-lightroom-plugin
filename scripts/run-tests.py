@@ -14,7 +14,7 @@ SUITES = {
         "metadata_resolver_test", "metadata_tags_test", "template_engine_test", "filename_exclusions_test",
     ],
     "sdk": [
-        "export_artifact_test", "export_dialog_test", "export_pipeline_test",
+        "export_artifact_test", "export_dialog_test", "exclusion_editor_test", "export_pipeline_test",
         "export_preview_test", "metadata_reader_test", "metadata_source_resolver_test",
         "phase1_provider_test", "export_post_processing_test", "performance_regression_test",
     ],

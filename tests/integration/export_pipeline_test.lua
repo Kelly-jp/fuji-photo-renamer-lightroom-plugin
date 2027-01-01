@@ -289,6 +289,31 @@ test('opens only successful final outputs after C2PA processing', function()
     h.settings.fprRemoveC2pa = true; h.settings.fprPostProcessing = 'open_application'; h.settings.fprPostProcessingApplication = '/Apps/Editor.app'
     h.run(); equal(#h.errors, 1); equal(#h.opened, 1); equal(h.opened[1], '/output/test_DSCF1234.jpg')
 end)
+test('mac command receives only successful final JPEGs after C2PA and renaming', function()
+    local script = '/Scripts/Finish.command'
+    local h = newHarness { repeatCount = 2, firstReadError = true, extraFiles = { [script] = 'file' } }
+    h.settings.fprRemoveC2pa = true; h.settings.fprPostProcessing = 'open_application'; h.settings.fprPostProcessingApplication = script
+    h.run(); equal(#h.errors, 1); equal(h.commandPath, script)
+    equal(#h.commandPaths, 1); equal(h.commandPaths[1], '/output/test_DSCF1234.jpg'); equal(h.opened, nil)
+end)
+test('command exit or exception is a warning while completed JPEGs survive', function()
+    local script = '/Scripts/Finish.command'
+    for _, options in ipairs { { commandExit = 7 }, { postFailure = true } } do
+        options.extraFiles = { [script] = 'file' }
+        local h = newHarness(options); h.settings.fprPostProcessing = 'open_application'; h.settings.fprPostProcessingApplication = script
+        h.run(); equal(#h.errors, 0); equal(h.files['/output/test_DSCF1234.jpg'], 'file')
+        equal(#h.messages, 0); assert(h.warnings[1]:find('後処理に失敗しました', 1, true))
+        equal(h.opened, nil)
+    end
+end)
+test('command never launches after cancellation or with no successful JPEG', function()
+    local script = '/Scripts/Finish.command'
+    for _, options in ipairs { { canceled = true }, { skipped = true }, { firstReadError = true } } do
+        options.extraFiles = { [script] = 'file' }
+        local h = newHarness(options); h.settings.fprPostProcessing = 'open_application'; h.settings.fprPostProcessingApplication = script
+        h.run(); equal(h.commandPath, nil)
+    end
+end)
 test('post-processing failure is a warning and does not roll back saved JPEGs', function()
     local h = newHarness { postFailure = true }; h.settings.fprPostProcessing = 'reveal'; h.run()
     equal(#h.errors, 0); equal(h.files['/output/test_DSCF1234.jpg'], 'file'); equal(#h.messages, 0)
@@ -330,10 +355,9 @@ end)
 test('exports with no processed files do not show information dialogs', function()
     local h = newHarness { skipped = true }; h.run(); equal(#h.copies, 0); equal(#h.messages, 0)
 end)
-test('records aggregate anonymous performance only when enabled', function()
+test('records aggregate anonymous performance only when explicitly injected by the harness', function()
     local now = 0
-    local h = newHarness { clock = function() now = now + 0.01; return now end }
-    h.settings.fprMeasurePerformance = true
+    local h = newHarness { measurePerformance = true, clock = function() now = now + 0.01; return now end }
     h.settings.fprTemplate = '{FilmSim}_{Original}'
     h.run()
     assert(#h.copies == 1 and next(h.errors) == nil)
@@ -351,10 +375,18 @@ test('does not invoke the performance clock on ordinary exports', function()
     assert(#h.copies == 1 and next(h.errors) == nil and not h.measurements)
 end)
 test('a broken clock does not block export', function()
-    local h = newHarness { clock = function() error('Clock failure') end }
-    h.settings.fprMeasurePerformance = true
+    local h = newHarness { measurePerformance = true, clock = function() error('Clock failure') end }
     h.run()
     assert(#h.copies == 1 and next(h.errors) == nil)
     assert(h.measurements[1]:find('render_wait=0/0.000s', 1, true))
 end)
+for _, legacy in ipairs { true, false, 'invalid', 1, {} } do
+    test('ignores old performance preference: ' .. type(legacy) .. tostring(legacy), function()
+        local h = newHarness { clock = function() error('Legacy clock unexpectedly invoked') end }
+        h.settings.fprMeasurePerformance = legacy
+        h.provider.updateExportSettings(h.settings)
+        h.run()
+        equal(#h.copies, 1); equal(#h.errors, 0); equal(h.measurements, nil)
+    end)
+end
 print(string.format('%d Phase 9 pipeline tests passed.', count))

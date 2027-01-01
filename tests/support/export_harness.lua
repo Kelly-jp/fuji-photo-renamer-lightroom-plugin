@@ -96,7 +96,13 @@ local function newHarness(options)
         end, openFilesInApp = function(paths, application)
             state.opened, state.application = paths, application
             if options.postFailure then error('Open failed') end
+        end, openPathsViaCommandLine = function(paths, application, extraArgs)
+            assert(extraArgs == nil)
+            state.commandPaths, state.commandPath = paths, application
+            if options.postFailure then error('Command failed') end
+            return options.commandExit or 0
         end },
+        isWindows = options.isWindows == true,
     })
     local sanitizer = loadModule('core/FilenameSanitizer.lua')
     local tokens = loadModule('core/TokenResolver.lua', { normalizer = loadModule('core/ManufacturerNormalizer.lua'), metadataResolver = metadataResolver })
@@ -106,7 +112,9 @@ local function newHarness(options)
         dialogs = namespaces.LrDialogs, fileUtils = namespaces.LrFileUtils, pathUtils = namespaces.LrPathUtils,
         tasks = namespaces.LrTasks, ui = ui, tokens = tokens, sanitizer = sanitizer,
         exclusions = exclusions, postProcessing = postProcessing,
-        metrics = loadModule('core/PerformanceMetrics.lua'), clock = options.clock or os.clock,
+        createMetrics = options.measurePerformance and function()
+            return assert(loadfile('tests/support/performance_metrics.lua'))().new(options.clock or os.clock)
+        end or nil,
         logger = { warn = function(_, message) state.warnings[#state.warnings + 1] = message end,
             info = function(_, message) state.measurements = state.measurements or {}; state.measurements[#state.measurements + 1] = message end },
         reader = {

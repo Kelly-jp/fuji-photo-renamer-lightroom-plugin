@@ -1,6 +1,6 @@
 # 要件
 
-対象はAdobe Lightroom ClassicのmacOS Apple SiliconおよびWindows x64でのJPEG書き出しです。実行にはLightroom Classic SDKとLua 5.1を使用します。クラウド版Lightroom、Intel Mac、動画、Publish Service、外部アップロードは対象外です。WindowsのLightroom Classic実機確認は未完了です。
+対象はAdobe Lightroom ClassicのmacOS Apple SiliconおよびWindows x64でのJPEG書き出しです。実行にはLightroom Classic SDKとLua 5.1を使用します。参照SDKは16.1、最低対応バージョンの宣言は11.0です。クラウド版Lightroom、Intel Mac、動画、Publish Service、外部アップロードは対象外です。WindowsのLightroom Classic実機確認は未完了です。
 
 ## 機能要件
 
@@ -8,11 +8,11 @@
 | --- | --- |
 | F-01 | Export Service Providerとして書き出し画面に設定UIを提供する。 |
 | F-02 | ファイル名テンプレートを設定し、未知トークン・不正構文を実行前に表示する。 |
-| F-03 | 選択写真と命名規則によるプレビューを提供する。最終JPEGのFilmSim・衝突番号は書き出し時に確定する。 |
+| F-03 | 固定サンプルと命名規則によるプレビューを提供する。撮影情報は実書き出しで取得し、最終JPEGのFilmSim・衝突番号も書き出し時に確定する。 |
 | F-04 | 項目別にXMP → RAW → JPGを採用する。カタログ選択時は対象項目を固定する。FilmSimに限り今回の生成JPEGの既知の現像設定を優先する。 |
 | F-05 | JPGからの関連RAW探索は「同階層」「1つ上」「同階層 → 1つ上」に対応する。RAF / DNGを対象とし、曖昧な候補は拒否する。 |
 | F-06 | Date、Time、DateTime、Original、CameraMaker、Camera、LensMaker、Lens、FilmSimの9トークンを扱う。 |
-| F-07 | メーカー重複省略と元名の指定文字列除外を任意に設定できる。 |
+| F-07 | メーカー重複省略と元名の指定文字列除外を任意に設定できる。除外の追加・編集・削除は別ダイアログで確定し、キャンセルで元の設定へ戻る。 |
 | F-08 | C2PA / Content Credentialsの除去（JUMBF全体）を選択できる。削除対象は今回生成したJPEGの作業コピーだけに制限する。 |
 | F-09 | 指定した保存先へ生成名で保存し、同名時は別名化する。標準の透かし設定を利用可能とする。 |
 | F-10 | 予定処理件数を表示し、失敗とキャンセルを区別する。成功した最終JPEGだけを後処理に渡す。 |
@@ -32,7 +32,7 @@
 | S-05 | 入力のパス、構造、サイズを検証する。メタデータ取得・診断・命名・C2PA処理のための外部コマンドは起動しない。 |
 | S-06 | 使用するSDK APIの根拠を確認し、未確認の応答や失敗を成功扱いしない。 |
 
-後処理の外部アプリ起動は利用者が指定した場合だけLightroom SDKの構造化APIで実行します。元ファイルや作業JPEGは渡しません。
+後処理の外部アプリ・macOSコマンドは利用者が指定した場合だけLightroom SDKの構造化APIで実行します。元ファイルや作業JPEGは渡しません。任意のコマンド文字列の組み立てや実行権限の自動変更は行いません。Export Actionsフォルダーの表示は書き出し設定と分離し、格納項目の自動列挙・実行は行いません。
 
 ## 非機能要件と受け入れ条件
 

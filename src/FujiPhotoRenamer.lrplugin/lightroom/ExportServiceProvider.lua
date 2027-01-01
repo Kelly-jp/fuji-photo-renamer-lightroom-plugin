@@ -219,7 +219,7 @@ function provider.processRenderedPhotos(functionContext, exportContext)
     settings.parsed = parsed
     settings.plan = context.tokens.metadataPlan(parsed, settings.fprUseCatalogMetadata)
     local session, savedPaths = {}, {}
-    local measure = settings.fprMeasurePerformance and context.metrics.new(context.clock)
+    local measure = context.createMetrics and context.createMetrics()
     settings.metrics = measure
     local start = measure and measure.start()
     local succeeded, failed, skipped = 0, 0, 0
